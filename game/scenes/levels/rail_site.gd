@@ -60,9 +60,9 @@ const FINAL_AIM: Vector3 = Vector3(53.2, 2.0, -42.9)
 ## 車放下來／滑下來那一段的鏡頭（從南邊看：右邊棧橋的低頭、中間垂下來的斷軌與底下的軟泥、左邊主軌上車要停的地方）
 const DESCENT_EYE: Vector3 = Vector3(48.4, 2.6, -36.2)
 const DESCENT_AIM: Vector3 = Vector3(50.2, 0.9, -43.0)
-## 坡頂那一條的第一個鏡頭（從南邊看：右邊搖絞盤的諾恩、左邊遠處繩吊著的車）
-const CRANK_EYE: Vector3 = Vector3(66.0, 1.7, -34.9)
-const CRANK_AIM: Vector3 = Vector3(62.6, 1.25, -39.6)
+## 坡頂那一條的第一個鏡頭（從西南邊、他的左前方看：搖把在他身體前面、繩從轉筒往上到桅杆頂；以前從東南邊看，搖把被他的手臂擋住）
+const CRANK_EYE: Vector3 = Vector3(62.4, 1.65, -34.5)
+const CRANK_AIM: Vector3 = Vector3(64.3, 1.05, -38.4)
 ## 煞車繩垂下來的那一截：從被車扣壓著捲成一圈的地方越過車頭的車邊、沿著橋面滑到棧橋的低頭，再順著斷掉垂下來的那條軌（南邊那一條）
 ## 滑到 TAIL_BEND，繩頭垂在斷口上面（TAIL_END）——站在斷口邊上（REACH_STAND）伸手差半步；車扣彈開、車往下滑一小步，繩頭才甩得到阿展手上
 const TAIL_BEND: Vector3 = Vector3(51.5, 0.92, -42.56)
@@ -578,21 +578,33 @@ func _build_winch() -> void:
 	set_crank(1.1)
 	var vine_mat: StandardMaterial3D = _glow(Color(0.3, 0.62, 0.26), 0.35)
 	var leaf_mat: StandardMaterial3D = _glow(Color(0.62, 0.3, 0.75), 0.6)
+	var green_leaf: StandardMaterial3D = _glow(Color(0.24, 0.5, 0.2), 0.3)
 	for i: int in RailRescue.VINES:
+		# 一股藤：一圈半螺旋纏在轉筒上（粗細起伏、兩頭細），尾巴垂下去扎進地裡；上面幾片葉子、一個紫色的花苞
 		var v := MeshInstance3D.new()
 		v.name = "Vine%d" % (i + 1)
-		var torus := TorusMesh.new()
-		torus.inner_radius = 0.27
-		torus.outer_radius = 0.36
-		torus.rings = 14
-		torus.ring_segments = 6
-		torus.material = vine_mat
-		v.mesh = torus
+		var path: Array[Vector3] = vine_path(i)
+		v.mesh = _tube_mesh(path, 0.04, 6)
+		v.material_override = vine_mat
 		v.position = Vector3(0, 0.9, -0.3 + 0.3 * float(i))
-		v.rotation = Vector3(PI * 0.5 + 0.22 * (float(i) - 1.0), 0, 0.3 * (float(i) - 1.0))
 		winch.add_child(v)
-		_cyl(v, "Bud", Vector2(0.0, 0.07), 0.16, Vector3(0.33, 0.04, 0.0), leaf_mat)
-		_beam(v, "Tendril", Vector3(-0.3, 0, 0), Vector3(-0.42, 0.0, 0.3 - 0.9 * float(i % 2)), 0.03, vine_mat)
+		for j: int in 4:
+			var at: Vector3 = path[3 + j * 4]
+			var leaf := MeshInstance3D.new()
+			leaf.name = "Leaf"
+			var blade := SphereMesh.new()
+			blade.radius = 0.07
+			blade.height = 0.14
+			blade.radial_segments = 6
+			blade.rings = 3
+			blade.material = green_leaf
+			leaf.mesh = blade
+			leaf.position = Vector3(at.x * 1.12, at.y * 1.12, at.z)
+			leaf.scale = Vector3(1.0, 0.22, 0.55)
+			leaf.rotation = Vector3(0.6 * float(j % 2) - 0.3, float(j) * 1.7 + float(i), atan2(at.y, at.x))
+			v.add_child(leaf, true)
+		var bud_at: Vector3 = path[9]
+		_cyl(v, "Bud", Vector2(0.0, 0.07), 0.16, Vector3(bud_at.x * 1.18, bud_at.y * 1.18, bud_at.z), leaf_mat, Vector3(0, 0, atan2(bud_at.y, bud_at.x) - PI * 0.5))
 		vines.append(v)
 	var blocker := StaticBody3D.new()
 	blocker.name = "Blocker"
@@ -640,6 +652,56 @@ func _build_winch() -> void:
 	hook.material = _iron
 	_rope_hook.mesh = hook
 	rope_down.add_child(_rope_hook)
+
+
+## 第 i 股藤的路線（藤的本地座標：原點在轉筒的軸上）：在轉筒外面繞一圈半，接著往下垂、扎進轉筒旁邊的地裡
+static func vine_path(i: int) -> Array[Vector3]:
+	var pts: Array[Vector3] = []
+	var turns: float = 1.45
+	var start: float = float(i) * 2.1
+	var n: int = 22
+	for k: int in n:
+		var t: float = float(k) / float(n - 1)
+		var a: float = start + t * turns * TAU
+		var r: float = 0.245 + 0.018 * sin(t * 17.0 + float(i))
+		pts.append(Vector3(cos(a) * r, sin(a) * r, (t - 0.5) * 0.22))
+	# 尾巴：從最後一點往外、往下垂到地面（地面在藤的原點下面 0.9 m）
+	var last: Vector3 = pts[n - 1]
+	var out: Vector3 = Vector3(signf(last.x) if absf(last.x) > 0.05 else 1.0, 0.0, 0.0)
+	var foot: Vector3 = Vector3(out.x * 0.55, -0.88, last.z + (0.25 if i % 2 == 0 else -0.25))
+	for k: int in range(1, 5):
+		var t: float = float(k) / 4.0
+		pts.append(last.lerp(foot, t) + out * 0.12 * sin(t * PI))
+	return pts
+
+
+## 沿著一串點的管子（藤）：半徑 radius、兩頭細，每一圈 sides 個點
+static func _tube_mesh(path: Array[Vector3], radius: float, sides: int) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n: int = path.size()
+	for k: int in n:
+		var ahead: Vector3 = path[mini(k + 1, n - 1)] - path[maxi(k - 1, 0)]
+		var tangent: Vector3 = ahead.normalized()
+		var side: Vector3 = tangent.cross(Vector3.FORWARD if absf(tangent.dot(Vector3.FORWARD)) < 0.9 else Vector3.UP).normalized()
+		var up: Vector3 = side.cross(tangent).normalized()
+		var t: float = float(k) / float(n - 1)
+		var r: float = radius * clampf(minf(t, 1.0 - t) * 6.0, 0.35, 1.0) * (1.0 + 0.15 * sin(float(k) * 1.9))
+		for j: int in sides:
+			var a: float = TAU * float(j) / float(sides)
+			st.add_vertex(path[k] + (side * cos(a) + up * sin(a)) * r)
+	for k: int in n - 1:
+		for j: int in sides:
+			var a: int = k * sides + j
+			var b: int = k * sides + (j + 1) % sides
+			st.add_index(a)
+			st.add_index(b)
+			st.add_index(a + sides)
+			st.add_index(b)
+			st.add_index(b + sides)
+			st.add_index(a + sides)
+	st.generate_normals()
+	return st.commit()
 
 
 ## 搖把轉到 phase（弧度；跟模型的 crank 動作同一圈：0＝握把離搖的人最遠，再往上、往他那邊、往下）

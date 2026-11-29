@@ -152,6 +152,8 @@ var _crank_t: float = 0.0
 var _signal_max: float = SIGNAL_MAX
 ## 連拍用：坡底車扣一開就自己頂住（沒有人按鍵）
 var _auto_brace: bool = false
+## 連拍用（`--rail=miss-bottom`）：接車失手的那一刻才開始連拍
+var _burst_on_fail: bool = false
 var _tree_hinted: bool = false
 var _vine_bark_in: float = 0.0
 ## 最後那一下演的時候先停住的敵人（演完放開）
@@ -253,6 +255,7 @@ func _demo(demo: String) -> void:
 	if demo.begins_with("final-") or demo == "miss-bottom":
 		# `--rail=miss-bottom`：坡底沒有人頂住（接車失手）；其他的坡底版本車扣一開就自己頂住
 		_auto_brace = demo != "miss-bottom"
+		_burst_on_fail = demo == "miss-bottom"
 		var route: String = demo.trim_prefix("final-") if demo != "miss-bottom" else "bottom"
 		if route.ends_with("-signal"):
 			# `--rail=final-bottom-signal`：說好「先說一聲」的版本（她舉著弩等信號）；沒有人按，等 2.5 秒就當作給了
@@ -260,7 +263,8 @@ func _demo(demo: String) -> void:
 			Game.session.set_flag(FLAG_PROMISE, "warn_me")
 			_signal_max = 2.5
 		get_tree().create_timer(1.5).timeout.connect(func() -> void:
-			App.burst_start_in(1)
+			if not _burst_on_fail:
+				App.burst_start_in(1)
 			start_final(route))
 	if demo == "wreck" or demo == "pry":
 		# `--rail=wreck`：車已經翻進泥灘（接車失手之後）；`--rail=pry`：再過 1.5 秒開始扳車（從那一刻開始連拍）
@@ -828,6 +832,8 @@ func _jump_to_descent(route: String) -> void:
 func _fail_catch() -> void:
 	final_step = 7
 	_final_t = 0.0
+	if _burst_on_fail:
+		App.burst_start_in(1)
 	site.wreck_cart(WRECK_SEC)
 	player.puppet().set_pose("", 0.1)
 	player.puppet().head = ""
@@ -914,8 +920,7 @@ func _park_after_pry() -> void:
 	site.park_cart()
 	site.lever.rotation.z = RailSite.LEVER_LOOSE
 	player.puppet().set_pose("", 0.0)
-	player.stand_up()
-	player.global_position = Vector3(RailSite.CART_HOME_X + 1.6, 0.05, RailSite.TRACK_Z + 1.5)
+	_stand_by_cart()
 	if not sera.is_physics_processing():
 		sera.set_physics_process(true)
 	sera.puppet().set_pose("", 0.0)
@@ -1030,14 +1035,21 @@ func _set_brake_home() -> void:
 ## 坡頂：畫面黑的那一刻諾恩從坡頂下來、站到車旁邊
 func _bring_down() -> void:
 	player.puppet().pose_speed = 1.0
-	player.stand_up()
-	player.global_position = Vector3(RailSite.CART_HOME_X + 1.6, 0.05, RailSite.TRACK_Z + 1.5)
+	_stand_by_cart()
 	sera.hold_at = Vector3.INF
 	sera.global_position = Vector3(RailSite.CART_HOME_X + 2.6, sera.global_position.y, RailSite.TRACK_Z + 2.4)
 	if final_camera != null and is_instance_valid(final_camera):
 		final_camera.queue_free()
 	final_camera = null
 	player.snap_camera()
+
+
+## 畫面黑的那一刻把諾恩擺到主軌上的車旁邊，面向車與阿展（鏡頭在他背後看過去）
+func _stand_by_cart() -> void:
+	var at: Vector3 = Vector3(RailSite.CART_HOME_X + 1.6, 0.05, RailSite.TRACK_Z + 1.5)
+	var look: Vector3 = (RailSite.cart_spot(true) + RailSite.AZHAN_BRAKE) * 0.5
+	player.stand_at(at, atan2(-(look.x - at.x), -(look.z - at.z)))
+	player.stand_up()
 
 
 ## 演完：車停在主軌上、記下走的是哪一條、鏡頭回到玩家、放開，接救完車那段話
