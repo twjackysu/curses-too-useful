@@ -101,6 +101,7 @@ func _ready() -> void:
 		Game.session.add_flag(ForestExplore.FLAG_MUSHROOMS, ForestExplore.MUSHROOM_NEED)
 		Game.session.set_flag(RailEvent.FLAG_ROUTE, "top")
 		Game.session.set_flag(RailEvent.FLAG_SAVED, true)
+		Game.session.set_flag(RailEvent.FLAG_PACKED, true)
 	var st0: GameState = Game.session.state
 	_player.global_position = spawn.global_position if bool(st0.get_flag(FLAG_JOINED, false)) else ENTRANCE_POS
 	if ForestExplore.unlocked(st0):

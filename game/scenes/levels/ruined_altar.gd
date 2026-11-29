@@ -146,6 +146,7 @@ static func skip_to_altar(session: GameSession) -> void:
 	session.add_flag(ForestExplore.FLAG_MUSHROOMS, ForestExplore.MUSHROOM_NEED)
 	session.set_flag(RailEvent.FLAG_ROUTE, "top")
 	session.set_flag(RailEvent.FLAG_SAVED, true)
+	session.set_flag(RailEvent.FLAG_PACKED, true)
 	session.set_flag(ForestExplore.FLAG_ALTAR, true)
 
 

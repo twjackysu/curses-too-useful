@@ -23,7 +23,7 @@ const DEFAULT_DIR: String = "res://data/dialogue"
 ## 漫符：汗、怒筋、閃亮、臉紅、驚嚇線、陰影線、問號（畫法在 MangaMark）
 const EMOTES: PackedStringArray = ["sweat", "anger", "sparkle", "blush", "shock", "gloom", "question"]
 ## 手勢：Puppet 的一次性動作（模型的動作在 tools/blender/common.py 的 social_actions）
-const ACTS: PackedStringArray = ["nod", "bow", "point", "chest", "shrug", "fist", "wave"]
+const ACTS: PackedStringArray = ["nod", "bow", "point", "chest", "shrug", "fist", "wave", "palm"]
 ## 鏡位：不寫＝講話的人的近景；two＝兩人同框
 const SHOTS: PackedStringArray = ["two"]
 ## 講這一句時頭的樣子：down＝低著頭（不好意思、難過），up＝抬起頭

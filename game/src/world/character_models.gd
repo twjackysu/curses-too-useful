@@ -41,6 +41,7 @@ const ANIM_MAP: Dictionary = {
 	"shrug": ["shrug"],
 	"fist": ["fist"],
 	"wave": ["wave"],
+	"palm": ["palm"],
 	"fumble": ["fumble"],
 	# 席菈跪著裝填禁藥（Boss 戰狂暴之後；Puppet.pose）
 	"brew": ["brew"],

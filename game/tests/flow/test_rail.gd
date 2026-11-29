@@ -154,8 +154,16 @@ func test_meeting_azhan_and_trying_the_lever_opens_two_ways() -> void:
 	assert_false(runner.is_running(), "不重講那段話")
 	assert_true(hud.bark_keys().has("BARK_AZHAN_HINT_REACH"), "還沒試過：叫他先去搆拉桿")
 	var cart_y: float = rail.site.cart.position.y
+	assert_true(rail.site.cord_tail.visible, "煞車繩多出來的一截垂在斷口上面")
+	var tail: Vector3 = rail.site.tail_end()
+	assert_true(tail.x > RailSite.GAP_X.x + 0.4 and tail.x < RailSite.TRESTLE_X.x and tail.y < 1.6, "繩頭垂在斷口上面、手的高度（%s）" % str(tail))
 	rail.reach_use.use(player)
 	assert_eq(hud.banner_text(), "CH1_RAIL_SHORT", "差半步")
+	assert_true(Vector2(player.global_position.x, player.global_position.z).distance_to(Vector2(RailSite.REACH_STAND.x, RailSite.REACH_STAND.z)) < 0.05, "站到斷口邊上")
+	# 差半步：伸直的手（離身體約 0.75 m）到繩頭還差 0.3～0.8 m
+	var short: float = tail.x - (RailSite.REACH_STAND.x + 0.75)
+	assert_true(short > 0.3 and short < 0.8, "差半步（%.2f m）" % short)
+	assert_true(Game.in_cutscene(), "從南邊的鏡頭看那一段空")
 	await _frames(100)
 	assert_true(hud.bark_keys().has("BARK_SERA_RAIL_MUSHROOM"), "席菈放一朵毒蕈試車")
 	assert_true(rail.site.cart.position.y < cart_y - 0.03, "車往下沉了一點（%.3f）" % (cart_y - rail.site.cart.position.y))
@@ -298,8 +306,29 @@ func test_top_route_cut_vines_fast_then_sera_waits_for_the_signal() -> void:
 	assert_eq(s.quests.stage_of("ch1_main"), "gather", "車停穩了、蕈還沒採滿")
 	await _frames(2)
 	assert_true(hud.checklist_lines()[1].begins_with("✓") or hud.checklist_lines().size() >= 3, "清單：%s" % str(hud.checklist_lines()))
+	assert_true(rail.azhan_use.enabled)
+	rail.azhan_use.use(player)
+	assert_true(hud.bark_keys().has("BARK_AZHAN_WAIT_MUSHROOMS"), "蕈還沒採滿：採滿再過來")
 	s.add_flag(ForestExplore.FLAG_MUSHROOMS, 5)
-	assert_eq(s.quests.stage_of("ch1_main"), "to_altar", "兩件事都做完")
+	assert_eq(s.quests.stage_of("ch1_main"), "gather", "兩件事都做完，還要拿給阿展裝")
+	assert_eq(s.quests.objective_key("ch1_main"), "Q_CH1_OBJ_PACK")
+	# 拿回去給他：他拆下五個杯架、一個一個放進籃子裝好，遞過來——這時才聽到慘叫
+	var racks_on_cart: int = 0
+	for r: MeshInstance3D in rail.site.racks:
+		racks_on_cart += 1 if r.get_parent() == rail.site.cart else 0
+	assert_eq(racks_on_cart, 5, "車上五個杯架")
+	rail.azhan_use.use(player)
+	assert_true(rail.packing and Game.in_cutscene(), "裝藥材（過場）")
+	assert_true(rail.azhan.global_position.distance_to(RailEvent.PACK_STAND) < 0.1, "他站到車旁")
+	await _frames(int((RailEvent.PACK_FIRST + RailEvent.PACK_STEP * 2.0 + RailEvent.PACK_FLY) * 60.0) + 4)
+	var crate: Node3D = level.get_node_or_null("PackCrate") as Node3D
+	assert_not_null(crate, "地上一個籃子")
+	assert_true(rail.site.racks[0].get_parent() == crate and rail.site.racks[1].get_parent() == crate, "前兩個杯架進了籃子")
+	assert_true(rail.site.racks[0].get_node_or_null("Mushroom") != null, "裝了一份毒蕈")
+	assert_eq(s.quests.stage_of("ch1_main"), "gather", "還在裝")
+	await _frames(int(RailEvent.PACK_SEC * 60.0))
+	assert_false(rail.packing)
+	assert_eq(s.quests.stage_of("ch1_main"), "to_altar", "裝好了")
 	assert_eq(hud.center_lines(), PackedStringArray(["CH1_SCREAM_LINE1", "CH1_SCREAM_LINE2"]), "這時才聽到慘叫")
 	# 讀檔：車還在主軌上、阿展可以再講一句
 	var again := GameSession.new(QuestDB.load_default(), _dir)

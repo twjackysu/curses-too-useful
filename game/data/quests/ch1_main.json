@@ -182,6 +182,9 @@
           },
           {
             "flag": "ch1.cart_saved"
+          },
+          {
+            "flag": "ch1.cart_packed"
           }
         ]
       },
@@ -195,6 +198,20 @@
         }
       ],
       "objective_if": [
+        {
+          "when": {
+            "all": [
+              {
+                "flag": "ch1.mushrooms",
+                "gte": 5
+              },
+              {
+                "flag": "ch1.cart_saved"
+              }
+            ]
+          },
+          "objective": "Q_CH1_OBJ_PACK"
+        },
         {
           "when": {
             "flag": "ch1.mushrooms",

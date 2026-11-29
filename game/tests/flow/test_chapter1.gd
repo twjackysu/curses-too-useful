@@ -145,7 +145,11 @@ func test_quest_follows_the_four_flags_and_continue_restores_it() -> void:
 	assert_eq(s.quests.stage_of("ch1_main"), "gather", "蕈採滿了、車還沒停穩")
 	assert_eq(s.quests.marker_spec("ch1_main"), "node:Azhan", "指引改指向阿展")
 	s.set_flag(RailEvent.FLAG_SAVED, true)
-	assert_eq(s.quests.stage_of("ch1_main"), "to_altar", "蕈採滿且車停穩：慘叫聲，往祭壇")
+	assert_eq(s.quests.stage_of("ch1_main"), "gather", "車停穩了：還要拿給阿展裝")
+	assert_eq(s.quests.objective_key("ch1_main"), "Q_CH1_OBJ_PACK")
+	assert_eq(s.quests.marker_spec("ch1_main"), "node:Azhan")
+	s.set_flag(RailEvent.FLAG_PACKED, true)
+	assert_eq(s.quests.stage_of("ch1_main"), "to_altar", "蕈採滿、車停穩、阿展裝好了：慘叫聲，往祭壇")
 	assert_eq(s.state.checkpoint, "ch1_scream")
 	assert_eq(s.quests.marker_spec("ch1_main"), "node:AltarGate")
 	assert_eq(str(_game().call("level_for_checkpoint", s.state.checkpoint)), "corrupt_forest")
@@ -1228,7 +1232,8 @@ func test_gathering_five_mushrooms_brings_the_scream_and_the_road_to_the_altar()
 	assert_eq(int(s.state.get_flag(ForestExplore.FLAG_MUSHROOMS, 0)), 5, "同一朵按兩次只算一次")
 	assert_eq(s.quests.stage_of("ch1_main"), "gather", "採滿五朵，但斷軌上的車還沒停穩（⑥；那一段在 test_rail.gd）")
 	s.set_flag(RailEvent.FLAG_SAVED, true)
-	assert_eq(s.quests.stage_of("ch1_main"), "to_altar", "蕈採滿且車停穩")
+	s.set_flag(RailEvent.FLAG_PACKED, true)
+	assert_eq(s.quests.stage_of("ch1_main"), "to_altar", "蕈採滿、車停穩、阿展裝好了")
 	assert_eq(hud.center_lines(), PackedStringArray(["CH1_SCREAM_LINE1", "CH1_SCREAM_LINE2"]), "慘叫聲")
 	assert_true(_playing(level, ForestExplore.SCREAM_SFX), "真的聽得到慘叫（遠遠的，不分位置）")
 	assert_true(hud.bark_keys().has("BARK_SERA_SCREAM"))
@@ -1905,7 +1910,10 @@ func test_walkthrough_from_new_game_to_the_end_of_chapter_one() -> void:
 	await tree.physics_frame
 	await _press_interact()
 	assert_true(bool(s.state.get_flag(RailEvent.FLAG_TRIED, false)), "伸手試過")
-	await tree.physics_frame
+	# 南邊的鏡頭看完那半步（過場：這幾秒不能動）
+	for f: int in int((RailEvent.REACH_SHOT_SEC + FinisherCamera.BACK_SEC) * 60.0) + 4:
+		await tree.physics_frame
+	assert_false(Game.in_cutscene(), "鏡頭還給玩家")
 	player.global_position = RailSite.WINCH + Vector3(-1.2, 0.05, 1.0)
 	for i: int in RailRescue.VINES:
 		rail.vine_knot.health.apply_damage(5.0, {})
@@ -1923,7 +1931,13 @@ func test_walkthrough_from_new_game_to_the_end_of_chapter_one() -> void:
 	assert_true(bool(_game().call("is_in_dialogue")), "救完車那段話")
 	_finish_dialogue(0)
 	assert_true(rail.is_saved(), "車停穩了")
-	assert_eq(s.quests.stage_of("ch1_main"), "to_altar", "蕈採滿且車停穩：慘叫聲")
+	# 蕈已經採滿：講完他就拆杯架裝藥材，裝好才聽到慘叫
+	waited = 0
+	while s.quests.stage_of("ch1_main") != "to_altar" and waited < 600:
+		await tree.physics_frame
+		waited += 1
+	assert_true(bool(s.state.get_flag(RailEvent.FLAG_PACKED, false)), "阿展把五朵裝進杯架（%d 幀）" % waited)
+	assert_eq(s.quests.stage_of("ch1_main"), "to_altar", "蕈採滿、車停穩、裝好了：慘叫聲")
 	# 往祭壇：走到路口換關卡
 	player.global_position = ForestMap.at(ForestMap.ALTAR_GATE) + Vector3(0, 0.05, 1.5)
 	for i: int in 4:

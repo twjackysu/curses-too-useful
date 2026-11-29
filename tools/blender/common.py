@@ -667,7 +667,7 @@ CRANK_RADIUS = 0.26
 def social_actions(a):
     """人用的動作（怪物不做）：坐著（sit、sit_hunch 縮成一團、sit_drink）、笑（laugh）、累垮（slump）、倒在地上（down_back 仰躺、down_front 趴著）、坐在地上（sit_ground：撐起上身）、
     伸手摸（reach）、遞東西（give），
-    對話的手勢（nod 點頭、bow 鞠躬、point 指、chest 左手按胸口、shrug 攤手、fist 握拳、wave 左手揮手）、慌張地找面具（fumble）、
+    對話的手勢（nod 點頭、bow 鞠躬、point 指、chest 左手按胸口、shrug 攤手、fist 握拳、wave 左手揮手、palm 攤開左手掌低頭看）、慌張地找面具（fumble）、
     跪著裝填禁藥（brew）、站著裝下一瓶（reload）與換一瓶（swap）、從寶箱裡拿起劍舉起來看（lift_blade），
     扛東西（idle_carry、walk_carry、run_carry：左手扶著扛在左肩上的東西，腳照平常走）。
     角度的意思跟 standard_actions 一樣：arm_pose 的 hang 離垂直往外、swing 往前擺、elbow 手肘往前彎、twist 整條手臂繞垂直軸（正＝往左前帶）。"""
@@ -858,6 +858,13 @@ def social_actions(a):
         stand(f, chest=4 * r, head=3 * r)
         rest_arm("Left", f)
         a.arm_pose("Right", f, hang=13 + 2 * r, swing=12 + 40 * r, elbow=38 + 82 * r, twist=26 * r)
+
+    def palm(f, t):
+        # 攤開左手掌低頭看（斷軌的阿展用左手拉住煞車之後：「原來這隻也行」）：左前臂舉到胸前、掌心朝上，低頭看著，停一下再放下
+        r = keys(t, [(0, 0), (0.25, 1), (0.8, 1), (1, 0)])
+        stand(f, chest=-2 * r, head=-16 * r)
+        a.arm_pose("Left", f, hang=9 + 14 * r, swing=-3 + 52 * r, elbow=14 + 76 * r, twist=58 * r)
+        rest_arm("Right", f)
 
     def wave(f, t):
         # 揮手：左手（右手常拿著武器）舉到頭的旁邊，整條手臂往外左右擺三下
@@ -1092,6 +1099,7 @@ def social_actions(a):
     a.action("shrug", 31, shrug, step=1)
     a.action("fist", 26, fist, step=1)
     a.action("wave", 36, wave, step=1)
+    a.action("palm", 48, palm, step=1)
     a.action("fumble", 29, fumble, step=1)
     a.action("brew", 48, brew, step=2)
     a.action("reload", 38, reload, step=1)

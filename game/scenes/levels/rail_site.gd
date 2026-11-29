@@ -60,6 +60,16 @@ const FINAL_AIM: Vector3 = Vector3(53.2, 2.0, -42.9)
 ## 坡頂那一條的第一個鏡頭（從南邊看：右邊搖絞盤的諾恩、左邊遠處繩吊著的車）
 const CRANK_EYE: Vector3 = Vector3(66.0, 1.7, -34.9)
 const CRANK_AIM: Vector3 = Vector3(62.6, 1.25, -39.6)
+## 煞車繩垂下來的那一截：從被車扣壓著捲成一圈的地方越過車頭的車邊、沿著橋面滑到棧橋的低頭，再順著斷掉垂下來的那條軌（南邊那一條）
+## 滑到 TAIL_BEND，繩頭垂在斷口上面（TAIL_END）——站在斷口邊上（REACH_STAND）伸手差半步；車扣彈開、車往下滑一小步，繩頭才甩得到阿展手上
+const TAIL_BEND: Vector3 = Vector3(51.5, 0.92, -42.56)
+const TAIL_END: Vector3 = Vector3(51.47, 0.7, -42.54)
+## 伸手的時候站哪（斷口邊上、擋板前面）、那一下的鏡頭（從南邊看：伸出去的手與垂下來的繩頭之間空著的那一段）
+const REACH_STAND: Vector3 = Vector3(50.2, 0.0, -42.55)
+const REACH_EYE: Vector3 = Vector3(50.6, 1.5, -40.0)
+const REACH_AIM: Vector3 = Vector3(51.1, 1.2, -42.6)
+## 繩用幾段畫（甩出去、被拉著的時候是一條往下垂的弧）
+const ROPE_SEGS: int = 7
 ## 自己放一朵毒蕈到車架上試（斷口邊上、伸手的地方旁邊）
 const WEIGH_SPOT: Vector3 = Vector3(49.0, 0.0, -43.0)
 ## 泥灘那一片黑泥多大（空地本身比它大：樹人站在遠端）
@@ -73,10 +83,18 @@ var rope_knot: Node3D
 var rope_down: Node3D
 ## 絞盤的搖把（set_crank 轉它）
 var crank: Node3D
-## 煞車繩：平常捲著被車扣壓在車邊（cord_coil）；車扣彈開之後是一條從拉桿頂拉到 cord_end 的繩（cord）
-var cord: MeshInstance3D
+## 煞車繩：平常捲著被車扣壓在車邊（cord_coil），多出來的一截垂在斷口上面（cord_tail）；
+## 車扣彈開之後是一條從拉桿頂拉到 cord_end、往下垂的繩（cord：ROPE_SEGS 段）
+var cord: Node3D
 var cord_coil: Node3D
+var cord_tail: Node3D
 var cord_end: Vector3 = Vector3.INF
+var _cord_segs: Array[MeshInstance3D] = []
+var _tail_segs: Array[MeshInstance3D] = []
+var _tail_knot: MeshInstance3D
+var _tail_t: float = 0.0
+## 車上的五個杯架（阿展拆下來裝藥材：RailEvent 把它們一個一個移到籃子裡）
+var racks: Array[MeshInstance3D] = []
 var dead_tree: Node3D
 var tree_blocker: StaticBody3D
 var shield_step: Node3D
@@ -153,7 +171,37 @@ func _process(delta: float) -> void:
 		_stretch(_rope_line, _rope_top, hook)
 		_rope_hook.position = hook - Vector3(0, 0.08, 0)
 	if cord.visible and cord_end.is_finite():
-		_stretch(cord, lever_tip(), cord_end)
+		rope_arc(_cord_segs, lever_tip(), cord_end, 0.1)
+	cord_tail.visible = cord_coil.visible
+	if cord_tail.visible:
+		_tail_t += delta
+		_hang_tail()
+
+
+## 垂在斷口上面的那一截：捲著的那一圈 → 車頭的車邊 → 棧橋的低頭 → 繩頭（輕輕晃）
+func _hang_tail() -> void:
+	var end: Vector3 = tail_end()
+	var pts: Array[Vector3] = [cord_coil.global_position + Vector3(0, -0.06, 0.04), cart.global_transform * Vector3(-CART_LEN * 0.5 - 0.03, 0.42, 0.5),
+		Vector3(TRESTLE_X.x + 0.04, deck_y(TRESTLE_X.x) + 0.07, -42.6), TAIL_BEND, end]
+	for i: int in _tail_segs.size():
+		_stretch(_tail_segs[i], pts[i], pts[i + 1])
+	_tail_knot.global_position = end
+
+
+## 垂下來的繩頭現在在哪（世界座標；輕輕晃）
+func tail_end() -> Vector3:
+	return TAIL_END + Vector3(0.025 * sin(_tail_t * 1.6), 0.0, 0.02 * sin(_tail_t * 1.1))
+
+
+## 一條繩畫成往下垂的弧：segs 這幾段接起來，從 a 到 b，中間往下垂 sag×兩點的距離
+static func rope_arc(segs: Array[MeshInstance3D], a: Vector3, b: Vector3, sag: float) -> void:
+	var drop: float = sag * a.distance_to(b)
+	var prev: Vector3 = a
+	for i: int in segs.size():
+		var k: float = float(i + 1) / float(segs.size())
+		var p: Vector3 = a.lerp(b, k) - Vector3.UP * drop * 4.0 * k * (1.0 - k)
+		_stretch(segs[i], prev, p)
+		prev = p
 
 
 static func _mat(color: Color, rough: float, metal: float = 0.0) -> StandardMaterial3D:
@@ -322,9 +370,13 @@ func _build_cart() -> void:
 	# 杯架：一塊板、五個凹槽
 	_box(cart, "Rack", Vector3(CART_LEN - 0.2, 0.05, 0.4), Vector3(0, 0.82, 0), _dark)
 	var strap: StandardMaterial3D = _mat(Color(0.55, 0.36, 0.2), 0.8)
+	var rack_wood: StandardMaterial3D = _mat(Color(0.62, 0.46, 0.3), 0.85)
 	for i: int in 5:
 		var sx: float = -0.6 + 0.3 * float(i)
 		_cyl(cart, "Slot", Vector2(0.09, 0.09), 0.06, Vector3(sx, 0.83, 0), _mat(Color(0.08, 0.07, 0.06), 0.9))
+		# 插在凹槽裡的杯架（一圈木頭；阿展最後拆下來裝藥材）
+		var rack: MeshInstance3D = _cyl(cart, "Rack%d" % (i + 1), Vector2(0.085, 0.07), 0.12, Vector3(sx, 0.9, 0), rack_wood)
+		racks.append(rack)
 		if i > 0:
 			# 解開的扣子垂在車斗外面
 			_box(cart, "LooseStrap", Vector3(0.05, 0.3, 0.02), Vector3(sx, 0.66, 0.49), strap, Vector3(0.0, 0.0, 0.25 * sin(float(i) * 2.0)))
@@ -356,8 +408,27 @@ func _build_cart() -> void:
 		loop.position = Vector3(0.012 * float(i - 1), -0.02 * float(i), 0.012 * float(i))
 		loop.rotation = Vector3(PI * 0.5 + 0.18 * float(i - 1), 0, 0.12 * float(i))
 		cord_coil.add_child(loop)
-	_beam(cord_coil, "Tail", Vector3(0, 0.1, 0), Vector3(0, 0.18, -0.26), 0.018, _rope)
-	cord = _cyl(self, "BrakeCord", Vector2(0.02, 0.02), 1.0, Vector3.ZERO, _rope)
+	cord_tail = Node3D.new()
+	cord_tail.name = "CordTail"
+	add_child(cord_tail)
+	for i: int in 4:
+		_tail_segs.append(_cyl(cord_tail, "Piece", Vector2(0.02, 0.02), 1.0, Vector3.ZERO, _rope))
+	# 繩頭打了個結（看得出是繩的一頭）
+	_tail_knot = MeshInstance3D.new()
+	_tail_knot.name = "Knot"
+	var knot := SphereMesh.new()
+	knot.radius = 0.065
+	knot.height = 0.12
+	knot.radial_segments = 8
+	knot.rings = 4
+	knot.material = _rope
+	_tail_knot.mesh = knot
+	cord_tail.add_child(_tail_knot)
+	cord = Node3D.new()
+	cord.name = "BrakeCord"
+	add_child(cord)
+	for i: int in ROPE_SEGS:
+		_cord_segs.append(_cyl(cord, "Piece", Vector2(0.02, 0.02), 1.0, Vector3.ZERO, _rope))
 	cord.visible = false
 
 
@@ -366,9 +437,9 @@ func lever_tip() -> Vector3:
 	return lever.global_transform * Vector3(0, 0.78, 0)
 
 
-## 車扣被打開：扣子往上彈開、不見；捲著的煞車繩甩出去，繩頭 fly_sec 秒飛到 to（之後 cord_end 由 RailEvent 每一幀跟著阿展的手）
+## 車扣被打開：扣子往上彈開、不見；捲著的煞車繩鬆開，垂在斷口上面的繩頭 fly_sec 秒甩到 to（之後 cord_end 由 RailEvent 每一幀跟著阿展的手）
 func pop_buckle(to: Vector3, fly_sec: float) -> void:
-	var from: Vector3 = cord_coil.global_position
+	var from: Vector3 = tail_end()
 	cord_coil.visible = false
 	cord.visible = true
 	cord_end = from
@@ -628,8 +699,9 @@ func _build_camp() -> void:
 	# 提燈立在軌道的另一邊（最後那一下的鏡頭在阿展這一邊：立在這邊會擋在鏡頭前面）
 	_lantern(self, "CampLantern", Vector3(47.8, 2.3, -44.7), 7.5, 11.0)
 	_beam(self, "CampLanternPost", Vector3(47.8, 0, -44.7), Vector3(47.8, 2.2, -44.7), 0.05, _dark)
-	var props: Array = [["quaternius/Crate_Wooden", Vector3(46.2, 0, -40.2), 0.4], ["quaternius/Rope_1", Vector3(47.3, 0, -39.8), 1.2],
-		["quaternius/Bucket_Wooden_1", Vector3(50.6, 0, -41.0), 0.0], ["quaternius/Barrel", Vector3(45.2, 0, -40.6), 0.0]]
+	# 木箱與酒桶在車的東南邊（裝藥材那一段的鏡頭從西南邊看：以前擋在鏡頭前面）
+	var props: Array = [["quaternius/Crate_Wooden", Vector3(47.1, 0, -39.4), 0.4], ["quaternius/Rope_1", Vector3(47.8, 0, -39.2), 1.2],
+		["quaternius/Bucket_Wooden_1", Vector3(50.6, 0, -41.0), 0.0], ["quaternius/Barrel", Vector3(46.0, 0, -39.2), 0.0]]
 	for spec: Array in props:
 		var prop: Node3D = PropModels.instance(str(spec[0]))
 		if prop == null:

@@ -38,8 +38,9 @@ const FLARE_SHADER: Shader = preload("res://src/world/core_flare.gdshader")
 const MOUTH_UP: Vector3 = Vector3(0, 0.75, -0.8)
 const MOUTH_SNIFF: Vector3 = Vector3(0, 0.24, -0.9)
 const MOUTH_SIT: Vector3 = Vector3(0, 1.0, -0.6)
-## 模型的頭（脖子那一串的最後一節；骨頭名的結尾）
+## 模型的頭（脖子那一串的最後一節；骨頭名的結尾）與嘴在它的哪裡（整隻的座標方向：往下、往前）
 const HEAD_BONE: String = "bone_17"
+const MOUTH_FROM_HEAD: Vector3 = Vector3(0, -0.13, -0.16)
 ## 姿勢換過去多快；坐著時前半身抬多少（弧度）、整隻壓低多少
 const POSE_EASE: float = 7.0
 const SIT_PITCH: float = 0.38
@@ -348,7 +349,8 @@ func _blend(want: Vector3, delta: float) -> void:
 	_look.rotation.x = SIT_PITCH * _w_sit - 0.1 * _w_sniff - 0.08 * _w_cough
 	_look.position.y = -SIT_DROP * _w_sit
 	if _mouth != null:
-		_glint.global_position = _mouth.global_position
+		# 那一節骨頭在頭頂：往前、往下挪到嘴邊（照整隻的方向；低頭的時候骨頭自己會跟著低）
+		_glint.global_position = _mouth.global_position + global_basis * MOUTH_FROM_HEAD
 	else:
 		_glint.position = MOUTH_UP.lerp(MOUTH_SNIFF, clampf(_w_sniff + _w_cough, 0.0, 1.0)).lerp(MOUTH_SIT, _w_sit)
 	var phase: float = fmod(_t, TWINKLE_EVERY)

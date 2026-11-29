@@ -18,6 +18,8 @@ const FLAG_ROPE: String = "ch1.rail_rope"
 const FLAG_RAMP: String = "ch1.rail_ramp"
 const FLAG_ROUTE: String = "ch1.cart_route"
 const FLAG_SAVED: String = "ch1.cart_saved"
+## 阿展把杯架拆下來、把五朵毒蕈一份一份裝好了（蕈採滿且車停穩之後；任務 gather 階段要這個才聽到慘叫）
+const FLAG_PACKED: String = "ch1.cart_packed"
 const FLAG_PROMISE: String = "ch1.after_slimes_answer"
 const MEET_DIALOGUE: String = "ch1_rail_azhan"
 const SAVED_DIALOGUE: String = "ch1_rail_saved"
@@ -47,6 +49,21 @@ const HAUL_AT: float = 0.75
 const BRAKE_SEC: float = 2.3
 ## 席菈舉著弩等的時候停在 shoot 動作的第幾秒（舉到定位之後、擊發之前）
 const AIM_HOLD: float = 0.5
+## 伸手搆繩的那一下：南邊的鏡頭停多久、席菈退到哪裡看
+const REACH_SHOT_SEC: float = 2.2
+const REACH_SERA: Vector3 = Vector3(48.6, 0.0, -43.9)
+## 裝藥材那一段：籃子擺哪、阿展站哪（車的南邊）、鏡頭；一個杯架隔多久、整段多久
+const PACK_CRATE: Vector3 = Vector3(45.55, 0.0, -41.95)
+const PACK_STAND: Vector3 = Vector3(46.85, 0.0, -42.15)
+const PACK_EYE: Vector3 = Vector3(43.4, 1.9, -39.3)
+const PACK_AIM: Vector3 = Vector3(46.4, 0.7, -42.5)
+const PACK_FIRST: float = 0.5
+const PACK_STEP: float = 0.55
+const PACK_FLY: float = 0.35
+const PACK_SEC: float = 4.6
+const PACK_GLOW: Color = Color(0.45, 0.95, 1.0)
+## 救完車之後走到這麼近，他轉過來看著人
+const AZHAN_LOOK_DIST: float = 6.0
 ## 等信號最多等這麼久（玩家沒按也會繼續：不卡住）
 const SIGNAL_MAX: float = 12.0
 ## 藤長回來的時候席菈提醒去踩網：隔這麼久才再喊一次
@@ -71,6 +88,8 @@ var tree_chop: Choppable
 var shield_use: Interactable
 var hold_use: Interactable
 var weigh_use: Interactable
+## 正在演裝藥材的那一段
+var packing: bool = false
 ## 最後那一下的鏡頭（等信號、藥瓶飛、阿展拉煞車都從阿展這一邊看；畫面暗下去停車的時候收掉）
 var final_camera: FinisherCamera
 ## 最後那一下演到哪：0＝沒在演、1＝暗下去擺位置、2＝席菈舉弩（等信號或等低頭）、3＝藥瓶在飛、4＝阿展拉煞車、5＝暗下去停車
@@ -159,6 +178,12 @@ func _demo(demo: String) -> void:
 	Game.session.set_flag(FLAG_MET, true)
 	if demo == "met":
 		return
+	if demo == "reach":
+		# `--rail=reach`：進場 1.5 秒後伸手搆繩（從那一刻開始連拍）
+		get_tree().create_timer(1.5).timeout.connect(func() -> void:
+			App.burst_start_in(1)
+			_on_reach_used(player))
+		return
 	Game.session.set_flag(FLAG_TRIED, true)
 	if demo in ["rope", "final-top", "final-top-signal"]:
 		rescue.rope_free = true
@@ -197,6 +222,21 @@ func _demo(demo: String) -> void:
 		Game.session.set_flag(FLAG_ROUTE, "top")
 		Game.session.set_flag(FLAG_SAVED, true)
 		_settle()
+	if demo == "saved-talk" or demo == "pack":
+		# `--rail=saved-talk`：車停穩了、進場就開始救完車那段話（配 `--talk-skip=N`）；`--rail=pack`：蕈也採滿了，
+		# 進場 1.5 秒後阿展裝藥材（從那一刻開始連拍）
+		Game.session.set_flag(FLAG_ROUTE, "top")
+		_settle()
+		if demo == "pack":
+			Game.session.set_flag(ForestExplore.FLAG_MUSHROOMS, ForestExplore.MUSHROOM_NEED)
+			Game.session.set_flag(FLAG_SAVED, true)
+			get_tree().create_timer(1.5).timeout.connect(func() -> void:
+				App.burst_start_in(1)
+				start_pack())
+		else:
+			get_tree().create_timer(0.3).timeout.connect(func() -> void:
+				App.burst_start_in(1)
+				Game.start_dialogue(SAVED_DIALOGUE))
 
 
 func _use(node_name: String, at: Vector3, hint: String, reach: float, on_used: Callable) -> Interactable:
@@ -228,9 +268,12 @@ func _physics_process(delta: float) -> void:
 	var met: bool = _flag(FLAG_MET)
 	var tried: bool = _flag(FLAG_TRIED)
 	var settled: bool = is_settled()
-	var busy: bool = final_step != 0
+	var busy: bool = final_step != 0 or packing
 	var working: bool = open and tried and not settled and not busy
 	azhan_use.enabled = open and not busy and (not settled or is_saved())
+	# 救完車：走近的時候他轉過來看著人
+	if is_saved() and not busy and player.global_position.distance_to(azhan.global_position) < AZHAN_LOOK_DIST:
+		azhan.face(player.global_position)
 	reach_use.enabled = open and met and not tried
 	vine_knot.active = working and not rescue.rope_free
 	winch_use.enabled = working and rescue.rope_free
@@ -260,7 +303,11 @@ func _physics_process(delta: float) -> void:
 # ---------------------------------------------------------------- 阿展與「先動手」
 
 func _on_azhan_used(_by: PlayerController) -> void:
-	if is_saved():
+	if can_pack():
+		start_pack()
+	elif is_saved() and not _flag(FLAG_PACKED):
+		hud.show_bark(azhan, "BARK_AZHAN_WAIT_MUSHROOMS", 3.6, AZHAN_KEY)
+	elif is_saved():
 		hud.show_bark(azhan, "BARK_AZHAN_AFTER", 3.6, AZHAN_KEY)
 	elif _flag(FLAG_MET):
 		hud.show_bark(azhan, azhan_hint(), 5.0, AZHAN_KEY)
@@ -279,10 +326,28 @@ func azhan_hint() -> String:
 	return "BARK_AZHAN_HINT_WAYS"
 
 
-## 伸手去搆煞車的拉桿：差半步。席菈把一朵夜光毒蕈放進車架——車往下沉一寸；拿回來又浮上來。兩條走法從這裡開放
+## 伸手去搆拉桿垂下來的煞車繩：站到斷口邊上、往前伸手——從南邊的鏡頭看得到手與繩頭之間還空著一段（差半步）。
+## 席菈把一朵夜光毒蕈放進車架——車往下沉一寸；拿回來又浮上來。兩條走法從這裡開放
 func _on_reach_used(by: PlayerController) -> void:
 	Game.session.set_flag(FLAG_TRIED, true)
-	by.gesture("reach", site.cart.global_position)
+	# 站到斷口邊上（南邊的鏡頭停著的這幾秒是過場：玩家不能動）
+	by.global_position = RailSite.REACH_STAND + Vector3(0, by.global_position.y, 0)
+	by.velocity = Vector3.ZERO
+	# 收劍、空手去搆（拿著劍的話劍尖就碰到繩了）
+	by.sheathe(true)
+	by.gesture("reach", site.tail_end())
+	FinisherCamera.play_shot(level, RailSite.REACH_EYE, RailSite.REACH_AIM, REACH_SHOT_SEC, by.camera())
+	if sera.joined:
+		# 她退到斷口西邊看（不擋在鏡頭與斷口之間）
+		sera.hold_at = REACH_SERA
+		sera.hold_look = site.cart.global_position
+	get_tree().create_timer(REACH_SHOT_SEC, false, true).timeout.connect(func() -> void:
+		if final_step == 0:
+			by.sheathe(false)
+		# 這時候已經在演最後那一下（她被擺到別的地方）就不動她
+		if sera.hold_at == REACH_SERA:
+			sera.hold_at = Vector3.INF
+			sera.hold_look = Vector3.INF)
 	hud.show_banner("CH1_RAIL_SHORT", 2.4)
 	get_tree().create_timer(1.3, false, true).timeout.connect(func() -> void:
 		if sera.joined:
@@ -570,8 +635,109 @@ func _settle() -> void:
 	azhan.pose = ""
 	azhan.global_position = RailSite.AZHAN_BRAKE
 	azhan.face(site.cart.global_position)
+	if _flag(FLAG_PACKED):
+		for rack: MeshInstance3D in site.racks:
+			rack.visible = false
 
 
 func _on_dialogue_ended(dialogue_id: String) -> void:
 	if dialogue_id == SAVED_DIALOGUE:
 		Game.session.autosave()
+		# 蕈已經採滿：講完他就拆杯架裝藥材（還沒採滿：「齊了再過來」）
+		if can_pack():
+			get_tree().create_timer(0.3, false, true).timeout.connect(start_pack)
+
+
+# ---------------------------------------------------------------- 裝藥材
+
+## 車停穩、蕈採滿、還沒裝
+func can_pack() -> bool:
+	return is_saved() and not _flag(FLAG_PACKED) and not packing and int(Game.session.state.get_flag(ForestExplore.FLAG_MUSHROOMS, 0)) >= ForestExplore.MUSHROOM_NEED
+
+
+## 阿展把五個杯架從車上拆下來、一個一個放進籃子，每一個裝一份夜光毒蕈，最後把籃子遞給諾恩（劇本：此時祭壇方向傳來慘叫——
+## 旗標 ch1.cart_packed 一設，任務就往祭壇走）。從南邊的鏡頭看，這幾秒是過場
+func start_pack() -> void:
+	if not can_pack():
+		return
+	packing = true
+	hud.objective_held = true
+	FinisherCamera.play_shot(level, PACK_EYE, PACK_AIM, PACK_SEC, player.camera())
+	azhan.global_position = PACK_STAND
+	azhan.face(site.cart.global_position)
+	var crate: Node3D = _pack_crate()
+	for i: int in site.racks.size():
+		get_tree().create_timer(PACK_FIRST + PACK_STEP * float(i), false, true).timeout.connect(func() -> void: _pack_one(i, crate))
+	get_tree().create_timer(PACK_FIRST + PACK_STEP * float(site.racks.size()) + 0.2, false, true).timeout.connect(func() -> void:
+		azhan.face(player.global_position)
+		azhan.gesture("give"))
+	get_tree().create_timer(PACK_SEC, false, true).timeout.connect(func() -> void:
+		crate.queue_free()
+		packing = false
+		hud.objective_held = false
+		hud.show_banner("CH1_RAIL_PACKED", 3.0)
+		Game.session.set_flag(FLAG_PACKED, true)
+		Game.session.autosave())
+
+
+## 地上那個籃子（城裡藥房的同一種木籃；模型不在就是一個盒子）
+func _pack_crate() -> Node3D:
+	var crate := Node3D.new()
+	crate.name = "PackCrate"
+	crate.position = PACK_CRATE
+	var look: Node3D = PropModels.instance(TownStreet.BASKET_MODEL)
+	if look == null:
+		look = MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(0.6, 0.35, 0.45)
+		(look as MeshInstance3D).mesh = box
+		look.position = Vector3(0, 0.17, 0)
+	else:
+		look.scale = Vector3.ONE * TownStreet.BASKET_SCALE
+	crate.add_child(look)
+	var glow := OmniLight3D.new()
+	glow.name = "Glow"
+	glow.light_color = PACK_GLOW
+	glow.light_energy = 0.0
+	glow.omni_range = 2.4
+	glow.position = Vector3(0, 0.5, 0)
+	crate.add_child(glow)
+	level.add_child(crate)
+	return crate
+
+
+## 第 i 個杯架：他伸手拆下來，飛進籃子，裡面亮起一份毒蕈
+func _pack_one(i: int, crate: Node3D) -> void:
+	if not is_instance_valid(crate):
+		return
+	azhan.gesture("reach")
+	var rack: MeshInstance3D = site.racks[i]
+	var from: Vector3 = rack.global_position
+	var to: Vector3 = crate.global_position + Vector3(-0.2 + 0.1 * float(i), 0.3, 0.06 * float(i % 2) - 0.03)
+	rack.top_level = true
+	rack.global_position = from
+	var t: Tween = rack.create_tween()
+	t.tween_method(func(k: float) -> void: rack.global_position = from.lerp(to, k) + Vector3.UP * sin(k * PI) * 0.35, 0.0, 1.0, PACK_FLY)
+	t.tween_callback(func() -> void:
+		var bit := MeshInstance3D.new()
+		bit.name = "Mushroom"
+		var cap := SphereMesh.new()
+		cap.radius = 0.06
+		cap.height = 0.07
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = PACK_GLOW
+		mat.emission_enabled = true
+		mat.emission = PACK_GLOW
+		mat.emission_energy_multiplier = 2.5
+		cap.material = mat
+		bit.mesh = cap
+		bit.position = Vector3(0, 0.07, 0)
+		rack.add_child(bit)
+		(crate.get_node("Glow") as OmniLight3D).light_energy = 0.35 * float(i + 1)
+		Sfx.play_at(level, ForestExplore.PICK_SFX, to, -9.0, 0.08))
+	# 杯架跟著籃子一起交出去（籃子收掉時一起不見）
+	t.tween_callback(func() -> void:
+		var at: Vector3 = rack.global_position
+		rack.top_level = false
+		rack.reparent(crate)
+		rack.global_position = at)

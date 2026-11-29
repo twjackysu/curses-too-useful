@@ -15,7 +15,7 @@ extends Node3D
 ## 走路或跑步時，每隻腳落地的那一刻發一次（腳步聲照這個播）
 signal footfall
 
-const STATES: PackedStringArray = ["idle", "walk", "run", "dodge", "attack", "shoot", "reach", "give", "nod", "bow", "point", "chest", "shrug", "fist", "wave", "fumble", "reload", "swap", "lift_blade", "pull",
+const STATES: PackedStringArray = ["idle", "walk", "run", "dodge", "attack", "shoot", "reach", "give", "nod", "bow", "point", "chest", "shrug", "fist", "wave", "palm", "fumble", "reload", "swap", "lift_blade", "pull",
 	"roar", "gaze", "kneel", "flinch", "punch", "hammer", "collapse"]
 const WALK_MIN_SPEED: float = 0.3
 ## 這個速度以上用跑的動作。諾恩平常移動 3.4 m/s 是小跑：以前用「走路」的動作加速到 1.6 倍，腿還是跟不上，
@@ -30,7 +30,7 @@ const RUN_CLIP_SPEED: float = 3.2
 const FOOT_CONTACTS: PackedFloat32Array = [0.25, 0.75]
 const ACTION_TIME: Dictionary = {"dodge": 0.35, "attack": 0.55, "shoot": 0.9, "reach": 1.0, "give": 2.0,
 	# 對話的手勢（DialogueDB.ACTS；模型的動作在 social_actions）
-	"nod": 0.9, "bow": 1.4, "point": 1.3, "chest": 1.4, "shrug": 1.3, "fist": 1.1, "wave": 1.5,
+	"nod": 0.9, "bow": 1.4, "point": 1.3, "chest": 1.4, "shrug": 1.3, "fist": 1.1, "wave": 1.5, "palm": 2.0,
 	# 席菈走到瘴氣邊上慌張地找防毒面具（social_actions 的 fumble）
 	"fumble": 1.2,
 	# 席菈站著裝下一瓶（向她要過之後，冷卻的最後一段）與換一瓶（social_actions 的 reload、swap；Sera.RELOAD_*）
@@ -48,7 +48,7 @@ const ACTION_TIME: Dictionary = {"dodge": 0.35, "attack": 0.55, "shoot": 0.9, "r
 const MONSTER_APEX: Dictionary = {"punch": 0.42, "hammer": 0.55}
 const STRIKE_LEAD: float = 0.19
 ## 對話的手勢（站著才做：坐著、躺著、走著的人不做）
-const GESTURES: PackedStringArray = ["nod", "bow", "point", "chest", "shrug", "fist", "wave"]
+const GESTURES: PackedStringArray = ["nod", "bow", "point", "chest", "shrug", "fist", "wave", "palm"]
 ## 講話時頭動多少（弧度；點頭、左右轉、歪頭）與動起來／停下來多快（每秒）
 const NOD_AMP: Vector3 = Vector3(0.075, 0.05, 0.04)
 const TALK_EASE: float = 5.0
@@ -632,6 +632,12 @@ func _pose(speed_t: float) -> void:
 			_pose_reach(action_time / float(ACTION_TIME[action]), action in ["give", "shrug", "reload", "swap"])
 		"pull":
 			_pose_pull(action_time / float(ACTION_TIME["pull"]))
+		"palm":
+			# 左前臂舉到胸前、低頭看著手掌
+			var kp: float = smoothstep(0.0, 0.25, action_time / 2.0) * (1.0 - smoothstep(0.8, 1.0, action_time / 2.0))
+			_rot("shoulder_L", Vector3(0.85 * kp, 0, -0.12 + 0.2 * kp))
+			_rot("elbow_L", Vector3(0.25 + 1.0 * kp, 0, 0))
+			_rot("neck", Vector3(-0.4 * kp, 0, 0))
 		"nod", "bow":
 			var k: float = sin(PI * action_time / float(ACTION_TIME[action]))
 			_rot("spine", Vector3((-0.35 if action == "bow" else -0.05) * k, 0, 0))
