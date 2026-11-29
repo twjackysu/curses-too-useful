@@ -429,10 +429,16 @@ func test_glint_wolf_leads_norn_to_the_cursed_chest() -> void:
 	assert_false(wolf.is_in_group("enemies"), "不是敵人（不咬人、自動攻擊不會去砍牠）")
 	assert_true(wolf.global_position.distance_to(ForestExplore.BUSH_SPOTS[2]) < 3.0, "一開始在狼徑旁的野果灌木邊")
 	var start: Vector3 = wolf.global_position
-	await _frames(30)
+	var lows: Array[float] = []
+	for i: int in 30:
+		await tree.physics_frame
+		lows.append(wolf.flare_strength())
 	assert_true(wolf.global_position.distance_to(start) < 0.01 and not wolf.started, "諾恩還很遠：牠不動")
+	assert_true(wolf.pose_weights().x > 0.5, "一開始在灌木邊低頭聞")
+	assert_true(lows.max() > lows.min() * 1.5, "嘴邊的光芒一陣一陣地閃（%.2f～%.2f）" % [lows.min(), lows.max()])
 	# 走近：牠開始跑。一路跟著（每幀把諾恩放在牠後面幾公尺）
 	var sniffed: bool = false
+	var coughed: bool = false
 	var frames: int = 0
 	while explore.glint_shard == null and frames < 2400:
 		player.global_position = wolf.global_position + Vector3(0, 0.05, 5.0) if is_instance_valid(wolf) else player.global_position
@@ -441,10 +447,17 @@ func test_glint_wolf_leads_norn_to_the_cursed_chest() -> void:
 		if is_instance_valid(wolf) and wolf.is_sniffing():
 			sniffed = true
 			assert_true(wolf.global_position.distance_to(ForestExplore.GLINT_BUSH) < 3.0, "停在路邊那叢野果旁聞")
+		if is_instance_valid(wolf) and wolf.is_coughing():
+			coughed = true
 	assert_true(sniffed, "經過野果灌木停下來聞（讓人跟得上）")
+	assert_true(coughed, "走到寶箱前面先咳兩下")
 	assert_not_null(explore.glint_shard, "跟到底：金屬吐在地上（%d 幀）" % frames)
 	assert_true(explore.glint_shard.global_position.distance_to(ForestExplore.CHEST_POS) < 3.0, "就在詛咒寶箱前面")
-	await _frames(int(GlintWolf.FLEE_SEC * 60.0) + 5)
+	assert_true(explore.glint_shard.global_position.distance_to(wolf.global_position) > 0.5, "吐到牠前面（往諾恩那一邊）")
+	assert_eq(int(s.state.get_flag(ForestExplore.FLAG_GLINT_LEG, 0)), ForestExplore.GLINT_TRAIL.size(), "走到哪記進存檔")
+	await _frames(int(GlintWolf.FLEE_SEC * 60.0 * 0.6))
+	assert_true(is_instance_valid(wolf) and wolf.gone, "還在跑")
+	await _frames(int(GlintWolf.FLEE_SEC * 60.0 * 0.4) + 5)
 	assert_false(is_instance_valid(wolf), "牠鑽進霧裡不見了")
 	explore.glint_shard.use(player)
 	assert_true(bool(s.state.get_flag(ForestExplore.FLAG_GLINT, false)))
@@ -464,17 +477,31 @@ func test_glint_wolf_waits_when_lost_and_drops_the_metal_when_hit() -> void:
 	player.global_position = wolf.global_position + Vector3(0, 0.05, 6.0)
 	await _frames(60)
 	assert_true(wolf.started and wolf.global_position.distance_to(ForestExplore.GLINT_TRAIL[0]) > 2.0, "走近：牠跑起來了")
+	# 跟過第一段（走到哪記進存檔）
+	var guard: int = 0
+	while wolf.leg < 2 and guard < 600:
+		player.global_position = wolf.global_position + Vector3(0, 0.05, 5.0)
+		await tree.physics_frame
+		guard += 1
 	player.global_position = ForestMap.at(ForestMap.GLADE) + Vector3(0, 0.05, 0)
 	await _frames(5)
 	var waiting_at: Vector3 = wolf.global_position
 	await _frames(60)
 	assert_true(wolf.global_position.distance_to(waiting_at) < 0.01, "諾恩離太遠：牠停下來等")
+	assert_true(wolf.is_waiting(), "坐下來回頭等")
+	var reached: int = int(_session().state.get_flag(ForestExplore.FLAG_GLINT_LEG, 1))
 	assert_true(wolf.is_in_group("damageable"), "砍得到")
 	wolf.health.apply_damage(10.0, {})
 	assert_not_null(explore.glint_shard, "被砍到：金屬掉在原地")
 	assert_true(explore.glint_shard.global_position.distance_to(waiting_at) < 1.0)
 	assert_true(wolf.gone)
 	level.free()
+	# 讀檔（還沒撿金屬）：從上次走到的那一點接著等
+	_level = (load(LEVEL) as PackedScene).instantiate() as CorruptForest
+	tree.root.add_child(_level)
+	await _frames(2)
+	assert_true(reached >= 2 and _level.explore.glint_wolf.global_position.distance_to(ForestExplore.GLINT_TRAIL[reached - 1]) < 0.01, "讀檔從第 %d 點接著帶路" % reached)
+	_level.free()
 	_session().set_flag(ForestExplore.FLAG_GLINT, true)
 	_level = (load(LEVEL) as PackedScene).instantiate() as CorruptForest
 	tree.root.add_child(_level)

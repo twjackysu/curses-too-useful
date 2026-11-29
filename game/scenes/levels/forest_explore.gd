@@ -61,15 +61,20 @@ const PACKS: Dictionary = {
 	"rail_mud": [["treant", 60.8, -52.9]],
 }
 ## 「會走的金光」（增補稿，阿展說的；GlintWolf）：齒間卡著一截發光金屬的狼，不打人——諾恩走近牠就沿著 GLINT_TRAIL 小跑，
-## 經過野果灌木（GLINT_SNIFF 的那幾個點）停下來聞、離太遠回頭等，走到詛咒寶箱前面把金屬吐在地上（GlintShard，走近撿起來看）。
-## 路上砍牠一下金屬就掉在原地。地上成對的發光齒痕（GlintMarks）沿著同一條路線，走丟了照著找
+## 經過野果灌木（GLINT_SNIFF 的那幾個點）停下來低頭聞、離太遠坐下來回頭等（走到哪記進存檔），走到詛咒寶箱前面咳兩下把金屬吐在地上（GlintShard，走近撿起來看）。
+## 路上砍牠一下金屬就掉在原地。地上成對的發光齒痕（GlintMarks）沿著同一條路線、一道亮光往寶箱那頭流，走丟了照著找
 const FLAG_GLINT: String = "ch1.glint_found"
+## 牠走到路線上的第幾個點（讀檔從那裡接著帶路）
+const FLAG_GLINT_LEG: String = "ch1.glint_leg"
 const GLINT_COLOR: Color = GlintWolf.GLINT_COLOR
 ## 路線：狼徑旁的野果灌木邊（牠一開始在這裡聞）→ 往毒沼的路上 → 路邊另一叢野果（GLINT_BUSH）→ 毒沼 → 寶箱前面；齒痕每隔幾公尺一對
 const GLINT_TRAIL: Array[Vector3] = [Vector3(28.4, 0, -39.4), Vector3(31.5, 0, -48.0), Vector3(33.5, 0, -56.0), Vector3(40.5, 0, -64.5), Vector3(44.4, 0, -68.3)]
 const GLINT_SNIFF: PackedInt32Array = [2]
 const GLINT_BUSH: Vector3 = Vector3(35.3, 0, -55.2)
 const GLINT_STEP: float = 2.6
+## 一對齒痕：上下顎各離中線多遠、一片多長（沿著前進的方向；寬是長的 0.6）
+const GLINT_JAW_GAP: float = 0.13
+const GLINT_MARK_SIZE: float = 0.46
 ## 營火（劇本的營火休息事件）：休息＝補滿血、存檔、之後從這裡重來；第一次休息席菈講她的過去（對話 ch1_campfire），
 ## 講完解鎖連攜（旗標 sera.duo_unlocked）：向她要的煙霧彈換成多調一份麻痺的 DUO_SOURCE
 const CAMPFIRE_MODEL: String = "tripo/prop_campfire_v2"
@@ -813,48 +818,78 @@ func _build_glint() -> void:
 	level.add_child(bush)
 	if bool(Game.session.state.get_flag(FLAG_GLINT, false)):
 		return
-	glint_wolf = GlintWolf.create(GLINT_TRAIL, GLINT_SNIFF, player)
+	# 讀檔從上次走到的那一點接著帶路；`--glint=end`（截圖用）放在最後一段的起點
+	var from_leg: int = int(Game.session.state.get_flag(FLAG_GLINT_LEG, 1))
+	# 截圖用：`--glint=end` 從最後一段的起點、`--glint=wait` 從第二點開始（已經在帶路：諾恩站遠一點就坐下來等）、
+	# `--glint=start` 照平常；有這個旗標時敵人都不動（毒沼的史萊姆不會跑過來打斷）
+	var demo: String = str(Game.level_args().get("glint", ""))
+	if demo == "end":
+		from_leg = GLINT_TRAIL.size() - 1
+	elif demo == "wait":
+		from_leg = 2
+	if demo != "":
+		var tree: SceneTree = Engine.get_main_loop() as SceneTree
+		tree.create_timer(0.1).timeout.connect(func() -> void:
+			for e: Node in tree.get_nodes_in_group("enemies"):
+				e.set_physics_process(false)
+			if demo == "wait" and glint_wolf != null:
+				glint_wolf.started = true)
+	glint_wolf = GlintWolf.create(GLINT_TRAIL, GLINT_SNIFF, player, from_leg)
+	glint_wolf.flee_avoid = CHEST_POS
 	glint_wolf.dropped.connect(_drop_glint)
+	glint_wolf.leg_reached.connect(func(leg: int) -> void: Game.session.set_flag(FLAG_GLINT_LEG, leg))
 	level.add_child(glint_wolf)
+
+
+## 齒痕：兩片一對（上下顎，垂直於前進的方向各偏一邊），每一片 [位置, 前進的方向, 哪一邊（±1）, 在路線上的哪裡（0～1）]（純函式）
+static func glint_mark_frames() -> Array[Array]:
+	var frames: Array[Array] = []
+	var total: float = 0.0
+	for i: int in GLINT_TRAIL.size() - 1:
+		total += GLINT_TRAIL[i].distance_to(GLINT_TRAIL[i + 1])
+	var walked: float = 0.0
+	for i: int in GLINT_TRAIL.size() - 1:
+		var a: Vector3 = GLINT_TRAIL[i]
+		var b: Vector3 = GLINT_TRAIL[i + 1]
+		var dir: Vector3 = (b - a).normalized()
+		var side: Vector3 = dir.cross(Vector3.UP) * GLINT_JAW_GAP
+		var n: int = maxi(int(a.distance_to(b) / GLINT_STEP), 1)
+		for k: int in n:
+			var f: float = float(k) / float(n)
+			var at: Vector3 = a.lerp(b, f) + Vector3(sin(float(i * 7 + k) * 2.3) * 0.35, 0.035, cos(float(k) * 1.9) * 0.35)
+			for s: float in [-1.0, 1.0]:
+				frames.append([at + side * s, dir, s, (walked + a.distance_to(b) * f) / total])
+		walked += a.distance_to(b)
+	return frames
 
 
 ## 齒痕的位置（兩個一對、垂直於前進的方向；純函式）
 static func glint_spots() -> Array[Vector3]:
 	var spots: Array[Vector3] = []
-	for i: int in GLINT_TRAIL.size() - 1:
-		var a: Vector3 = GLINT_TRAIL[i]
-		var b: Vector3 = GLINT_TRAIL[i + 1]
-		var dir: Vector3 = (b - a).normalized()
-		var side: Vector3 = dir.cross(Vector3.UP) * 0.11
-		var n: int = maxi(int(a.distance_to(b) / GLINT_STEP), 1)
-		for k: int in n:
-			var at: Vector3 = a.lerp(b, float(k) / float(n)) + Vector3(sin(float(i * 7 + k) * 2.3) * 0.35, 0.035, cos(float(k) * 1.9) * 0.35)
-			for s: float in [-1.0, 1.0]:
-				spots.append(at + side * s)
+	for f: Array in glint_mark_frames():
+		spots.append(f[0] as Vector3)
 	return spots
 
 
-## 地上成對的發光齒痕：一個 MultiMesh（小小的金色圓點）
+## 地上成對的發光齒痕：一個 MultiMesh（每一片是平放的一排牙洞，glint_marks.gdshader；一道亮光沿著路線往寶箱那頭流）
 static func glint_marks() -> MultiMeshInstance3D:
-	var spots: Array[Vector3] = glint_spots()
+	var frames: Array[Array] = glint_mark_frames()
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	var dot := CylinderMesh.new()
-	dot.top_radius = 0.045
-	dot.bottom_radius = 0.045
-	dot.height = 0.02
-	dot.radial_segments = 8
-	dot.rings = 1
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = GLINT_COLOR
-	mat.emission_enabled = true
-	mat.emission = GLINT_COLOR
-	mat.emission_energy_multiplier = 2.4
-	dot.material = mat
-	mm.mesh = dot
-	mm.instance_count = spots.size()
-	for i: int in spots.size():
-		mm.set_instance_transform(i, Transform3D(Basis(), spots[i]))
+	mm.use_custom_data = true
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(GLINT_MARK_SIZE, GLINT_MARK_SIZE * 0.6)
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://src/world/glint_marks.gdshader")
+	mat.set_shader_parameter("color", GLINT_COLOR)
+	plane.material = mat
+	mm.mesh = plane
+	mm.instance_count = frames.size()
+	for i: int in frames.size():
+		var dir: Vector3 = frames[i][1] as Vector3
+		var side: Vector3 = dir.cross(Vector3.UP)
+		mm.set_instance_transform(i, Transform3D(Basis(dir, Vector3.UP, side), frames[i][0] as Vector3))
+		mm.set_instance_custom_data(i, Color(float(frames[i][3]), float(frames[i][2]), 0.0, 0.0))
 	var node := MultiMeshInstance3D.new()
 	node.name = "GlintMarks"
 	node.multimesh = mm
