@@ -60,9 +60,9 @@ const FINAL_AIM: Vector3 = Vector3(53.2, 2.0, -42.9)
 ## 車放下來／滑下來那一段的鏡頭（從南邊看：右邊棧橋的低頭、中間垂下來的斷軌與底下的軟泥、左邊主軌上車要停的地方）
 const DESCENT_EYE: Vector3 = Vector3(48.4, 2.6, -36.2)
 const DESCENT_AIM: Vector3 = Vector3(50.2, 0.9, -43.0)
-## 坡頂那一條的第一個鏡頭（從西南邊、他的左前方看：搖把在他身體前面、繩從轉筒往上到桅杆頂；以前從東南邊看，搖把被他的手臂擋住）
-const CRANK_EYE: Vector3 = Vector3(62.4, 1.65, -34.5)
-const CRANK_AIM: Vector3 = Vector3(64.3, 1.05, -38.4)
+## 坡頂那一條的第一個鏡頭（從正南邊、他的左側看：搖把畫的那一圈正對鏡頭、繩從轉筒往上到桅杆頂；以前從東南邊看，搖把被他的手臂擋住；西南邊有蜘蛛網擋著）
+const CRANK_EYE: Vector3 = Vector3(64.1, 1.6, -34.3)
+const CRANK_AIM: Vector3 = Vector3(64.4, 1.0, -38.3)
 ## 煞車繩垂下來的那一截：從被車扣壓著捲成一圈的地方越過車頭的車邊、沿著橋面滑到棧橋的低頭，再順著斷掉垂下來的那條軌（南邊那一條）
 ## 滑到 TAIL_BEND，繩頭垂在斷口上面（TAIL_END）——站在斷口邊上（REACH_STAND）伸手差半步；車扣彈開、車往下滑一小步，繩頭才甩得到阿展手上
 const TAIL_BEND: Vector3 = Vector3(51.5, 0.92, -42.56)
