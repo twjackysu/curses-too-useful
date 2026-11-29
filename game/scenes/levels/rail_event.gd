@@ -21,6 +21,8 @@ const FLAG_SAVED: String = "ch1.cart_saved"
 ## 阿展把杯架拆下來、把五朵毒蕈一份一份裝好了（蕈採滿且車停穩之後；任務 gather 階段要這個才聽到慘叫）
 const FLAG_PACKED: String = "ch1.cart_packed"
 const FLAG_PROMISE: String = "ch1.after_slimes_answer"
+## 坡底接車失手：車翻進棧橋底下的泥灘了（還沒扳回來）
+const FLAG_MIRED: String = "ch1.cart_mired"
 const MEET_DIALOGUE: String = "ch1_rail_azhan"
 const SAVED_DIALOGUE: String = "ch1_rail_saved"
 const AZHAN_KEY: String = "SPK_AZHAN"
@@ -30,8 +32,14 @@ const SHIELD_ITEM: String = "rusty_shield"
 ## 走到岔路口（陷阱林）這麼近就聽到數數；走到離阿展這麼近他數出聲
 const HEAR_DIST: float = 9.0
 const COUNT_DIST: float = 15.0
-## 頂住車頭的那一下從哪裡踩上去（枯木的斜坡腳下）
-const TREE_FOOT: Vector3 = Vector3(53.3, 0.0, -44.9)
+## 頂住車頭的那一下從哪裡踩上去（倒下去的枯木腳下：樹樁旁邊）
+const TREE_FOOT: Vector3 = Vector3(54.0, 0.0, -47.0)
+## 坡底：踩著枯木（或架在斷軌上的盾）走上橋面的速度（腳步照這個播）、走到車頭之後停多久才開始瞄
+const CLIMB_SPEED: float = 1.7
+const CLIMB_SETTLE: float = 0.45
+## 走上去那一段的鏡頭：枯木從北邊看（泥灘那一邊）；盾從南邊看（跟伸手那一下差不多）
+const CLIMB_EYE: Vector3 = Vector3(49.6, 2.5, -50.2)
+const CLIMB_AIM: Vector3 = Vector3(53.0, 1.1, -45.0)
 ## 最後那一下的時間軸（秒）：畫面暗一下擺好位置（坡底：諾恩弓著身頂住車頭；坡頂：從坡頂的鏡頭看他搖絞盤 CRANK_SHOT_SEC 秒、
 ## 繩放一段、車往下放 CRANK_LOWER 公尺）→ 從阿展這一邊看：席菈舉弩瞄著車扣（等信號／喊低頭之後 DUCK_SEC 秒）→ 藥瓶飛 VIAL_SEC 秒打上車扣
 ## → 車扣彈開、車往下滑一小步（LURCH：坡底頂著／坡頂繩拉著），煞車繩 CORD_FLY_SEC 秒甩到阿展手上，他 PULL_AT 秒後用左手往下拉
@@ -47,6 +55,34 @@ const CORD_FLY_SEC: float = 0.5
 const PULL_AT: float = 0.1
 const HAUL_AT: float = 0.75
 const BRAKE_SEC: float = 2.3
+## 煞車拉住之後車怎麼回到主軌（以前畫面暗一下就擺好）：阿展把拉桿放鬆一半（LEVER_EASE）、退到 AZHAN_EASE（繩還在他手上）——
+##   坡頂：諾恩接著搖絞盤，繩把車一路放下棧橋、順著垂下來的斷軌放到主軌上（LOWER_SEC 秒），阿展拉到底；畫面暗一下諾恩從坡頂下來
+##   坡底：諾恩從橋面跳下來（HOP_SEC 秒，落在 HOP_TO），車自己滑下棧橋（SLIP_SEC 秒）、車頭插進斷口底下的軟泥停住，停 MIRED_SEC 秒，
+##     兩人走到車尾（PUSH_OFFSET_*）把它推出軟泥（PUSH_SEC 秒，推到 PUSH_TO_X），之後它自己滑回主軌（ROLL_SEC 秒），阿展拉到底
+const LEVER_EASE: float = 0.72
+const AZHAN_EASE: Vector3 = Vector3(49.0, 0.0, -41.75)
+const LOWER_SEC: float = 3.4
+const HOP_SEC: float = 0.45
+const HOP_TO: Vector3 = Vector3(51.6, 0.0, -44.5)
+const SLIP_SEC: float = 1.3
+const MIRED_SEC: float = 1.1
+const PUSH_OFFSET_N: Vector3 = Vector3(1.2, 0.0, -0.7)
+const PUSH_OFFSET_S: Vector3 = Vector3(1.2, 0.0, 0.7)
+const PUSH_SEC: float = 1.2
+const PUSH_TO_X: float = 49.4
+const ROLL_SEC: float = 1.5
+const MUD_BITS: Color = Color(0.22, 0.14, 0.08)
+## 坡底：車扣彈開、車往下衝的那一下要在 BRACE_WINDOW 秒內按互動頂住（畫面下方有提示；頂住之後阿展才拉得住煞車）。
+## 沒頂住＝接車失手（劇本「接車失手會卡進下方泥灘，能繞下去扳回來」）：車把諾恩撞下橋面（落在 KNOCK_TO）、翻出棧橋北邊的邊，
+## WRECK_SEC 秒滑進底下的泥灘（RailSite.WRECK_SPOT），FAIL_SEC 秒後放開；走到車旁按互動，兩人把它扳起來（PRY_SEC 秒），
+## 畫面暗一下推回主軌，阿展用左手拉煞車（PULL_HOME_SEC 秒）→ 救完車那段話
+const BRACE_WINDOW: float = 1.3
+const BRACE_CREEP: float = 0.18
+const KNOCK_TO: Vector3 = Vector3(52.3, 0.0, -45.4)
+const WRECK_SEC: float = 0.9
+const FAIL_SEC: float = 2.4
+const PRY_SEC: float = 1.4
+const PULL_HOME_SEC: float = 1.6
 ## 席菈舉著弩等的時候停在 shoot 動作的第幾秒（舉到定位之後、擊發之前）
 const AIM_HOLD: float = 0.5
 ## 伸手搆繩的那一下：南邊的鏡頭停多久、席菈退到哪裡看
@@ -88,12 +124,23 @@ var tree_chop: Choppable
 var shield_use: Interactable
 var hold_use: Interactable
 var weigh_use: Interactable
+var pry_use: Interactable
 ## 正在演裝藥材的那一段
 var packing: bool = false
 ## 最後那一下的鏡頭（等信號、藥瓶飛、阿展拉煞車都從阿展這一邊看；畫面暗下去停車的時候收掉）
 var final_camera: FinisherCamera
-## 最後那一下演到哪：0＝沒在演、1＝暗下去擺位置、2＝席菈舉弩（等信號或等低頭）、3＝藥瓶在飛、4＝阿展拉煞車、5＝暗下去停車
+## 最後那一下演到哪：0＝沒在演、1＝暗下去擺位置、2＝席菈舉弩（等信號或等低頭）、3＝藥瓶在飛、4＝阿展拉煞車、
+## 5＝車往下走（坡頂繩放下來／坡底滑下來插進軟泥）、6＝坡底兩人把車推出軟泥、車滑回主軌／坡頂畫面暗一下諾恩下來
 var final_step: int = 0
+## 坡底：走上橋面還要經過的點（走完就頂住車頭）、走完之後過了多久
+var _climb: Array[Vector3] = []
+var _climb_done_t: float = -1.0
+## 坡底：車扣彈開之後頂住了沒、在第幾秒頂住的
+var _braced: bool = false
+var _braced_at: float = 0.0
+## 坡底：車插進軟泥了沒、開始推了沒
+var _mired: bool = false
+var _pushing: bool = false
 var final_route: String = ""
 var _final_t: float = 0.0
 ## 這一次最後一下：阿展開始拉了嗎、拉到底了嗎
@@ -103,6 +150,8 @@ var _hauled: bool = false
 var _crank_t: float = 0.0
 ## 等信號最多等多久（平常 SIGNAL_MAX；連拍用的開發旗標縮短）
 var _signal_max: float = SIGNAL_MAX
+## 連拍用：坡底車扣一開就自己頂住（沒有人按鍵）
+var _auto_brace: bool = false
 var _tree_hinted: bool = false
 var _vine_bark_in: float = 0.0
 ## 最後那一下演的時候先停住的敵人（演完放開）
@@ -136,6 +185,7 @@ func _ready() -> void:
 	shield_use = _use("ShieldPlace", RailSite.REACH_SPOT + Vector3(0, 0, 0.9), "HINT_RAIL_SHIELD", 2.2, _on_shield_used)
 	hold_use = _use("CartHold", TREE_FOOT, "HINT_RAIL_HOLD", 2.4, func(_by: PlayerController) -> void: start_final("bottom"))
 	weigh_use = _use("CartWeigh", RailSite.WEIGH_SPOT, "HINT_RAIL_WEIGH", 1.8, _on_weigh_used)
+	pry_use = _use("CartPry", RailSite.WRECK_SPOT, "HINT_RAIL_PRY", 2.4, func(_by: PlayerController) -> void: _start_pry())
 	vine_knot = Choppable.create("VineKnot", RailSite.WINCH)
 	vine_knot.chopped.connect(_on_vine_chopped)
 	level.add_child(vine_knot)
@@ -153,6 +203,8 @@ func _ready() -> void:
 	site.show_rope_free(rescue.rope_free)
 	if str(st.get_flag(FLAG_ROUTE, "")) != "":
 		_settle()
+	elif _flag(FLAG_MIRED):
+		site.wreck_cart(0.0)
 	for v: Variant in (explore.packs.get("rail_mud", []) as Array):
 		if v is SporeTreant:
 			(v as SporeTreant).slammed.connect(_on_treant_slam)
@@ -185,12 +237,12 @@ func _demo(demo: String) -> void:
 			_on_reach_used(player))
 		return
 	Game.session.set_flag(FLAG_TRIED, true)
-	if demo in ["rope", "final-top", "final-top-signal"]:
+	if demo in ["rope", "final-top", "final-top-signal", "descent-top"]:
 		rescue.rope_free = true
 		Game.session.set_flag(FLAG_ROPE, true)
 		site.show_vines(RailRescue.VINES)
 		site.show_rope_free(true)
-	if demo in ["tree", "final-bottom", "final-bottom-signal"]:
+	if demo in ["tree", "final-bottom", "final-bottom-signal", "descent-bottom", "miss-bottom"]:
 		rescue.ramp = "tree"
 		Game.session.set_flag(FLAG_RAMP, "tree")
 		site.topple(false)
@@ -198,8 +250,10 @@ func _demo(demo: String) -> void:
 		rescue.ramp = "shield"
 		Game.session.set_flag(FLAG_RAMP, "shield")
 		site.place_shield()
-	if demo.begins_with("final-"):
-		var route: String = demo.trim_prefix("final-")
+	if demo.begins_with("final-") or demo == "miss-bottom":
+		# `--rail=miss-bottom`：坡底沒有人頂住（接車失手）；其他的坡底版本車扣一開就自己頂住
+		_auto_brace = demo != "miss-bottom"
+		var route: String = demo.trim_prefix("final-") if demo != "miss-bottom" else "bottom"
 		if route.ends_with("-signal"):
 			# `--rail=final-bottom-signal`：說好「先說一聲」的版本（她舉著弩等信號）；沒有人按，等 2.5 秒就當作給了
 			route = route.trim_suffix("-signal")
@@ -208,6 +262,22 @@ func _demo(demo: String) -> void:
 		get_tree().create_timer(1.5).timeout.connect(func() -> void:
 			App.burst_start_in(1)
 			start_final(route))
+	if demo == "wreck" or demo == "pry":
+		# `--rail=wreck`：車已經翻進泥灘（接車失手之後）；`--rail=pry`：再過 1.5 秒開始扳車（從那一刻開始連拍）
+		rescue.ramp = "tree"
+		Game.session.set_flag(FLAG_RAMP, "tree")
+		site.topple(false)
+		Game.session.set_flag(FLAG_MIRED, true)
+		site.wreck_cart(0.0)
+		if demo == "pry":
+			get_tree().create_timer(1.5).timeout.connect(func() -> void:
+				App.burst_start_in(1)
+				_start_pry())
+	if demo.begins_with("descent-"):
+		# `--rail=descent-top`／`descent-bottom`：進場 1.5 秒後直接從煞車拉住的那一刻開始（車往下放／滑下來、坡底推出軟泥），開始連拍
+		get_tree().create_timer(1.5).timeout.connect(func() -> void:
+			App.burst_start_in(1)
+			_jump_to_descent(demo.trim_prefix("descent-")))
 	if demo == "cut":
 		for i: int in RailRescue.VINES:
 			get_tree().create_timer(1.5 + 0.25 * float(i)).timeout.connect(func() -> void:
@@ -269,7 +339,9 @@ func _physics_process(delta: float) -> void:
 	var tried: bool = _flag(FLAG_TRIED)
 	var settled: bool = is_settled()
 	var busy: bool = final_step != 0 or packing
-	var working: bool = open and tried and not settled and not busy
+	var mired: bool = _flag(FLAG_MIRED) and not settled
+	var working: bool = open and tried and not settled and not busy and not mired
+	pry_use.enabled = open and mired and not busy
 	azhan_use.enabled = open and not busy and (not settled or is_saved())
 	# 救完車：走近的時候他轉過來看著人
 	if is_saved() and not busy and player.global_position.distance_to(azhan.global_position) < AZHAN_LOOK_DIST:
@@ -319,6 +391,8 @@ func _on_azhan_used(_by: PlayerController) -> void:
 func azhan_hint() -> String:
 	if not _flag(FLAG_TRIED):
 		return "BARK_AZHAN_HINT_REACH"
+	if _flag(FLAG_MIRED):
+		return "BARK_AZHAN_HINT_PRY"
 	if rescue.rope_free:
 		return "BARK_AZHAN_HINT_WINCH"
 	if rescue.ramp != "":
@@ -456,7 +530,51 @@ func start_final(route: String) -> void:
 		if e.is_physics_processing():
 			e.set_physics_process(false)
 			_paused_foes.append(e)
-	hud.dim_blink(DIM.x, DIM.y, DIM.z, _pose_for_final)
+	if route == "bottom":
+		# 坡底不再暗一下就站上橋面：看他踩著枯木（或盾）走上去
+		_start_climb()
+	else:
+		hud.dim_blink(DIM.x, DIM.y, DIM.z, _pose_for_final)
+
+
+## 坡底：踩著倒下來的枯木（從樹樁踩上去，順著樹幹走到橋面的邊）或架在斷軌上的盾（從斷口順著垂下來的斷軌走上去）走到車頭
+func _start_climb() -> void:
+	_pose_cast()
+	player.sheathe(true)
+	var from: Vector3 = Vector3(player.global_position.x, 0.0, player.global_position.z)
+	_climb.clear()
+	if rescue.ramp == "shield":
+		_climb.append_array([Vector3(50.55, 0.28, RailSite.TRACK_Z), RailSite.SHIELD_SPOT + Vector3(0, 0.06, 0), Vector3(52.1, RailSite.deck_y(52.1), RailSite.TRACK_Z - 0.05)])
+		_cut_to(RailSite.REACH_EYE + Vector3(0.6, 0.4, 0.6), RailSite.REACH_AIM + Vector3(0.6, 0.0, 0.0))
+	else:
+		var top_d: float = Vector2(RailSite.tree_run(), RailSite.deck_y(RailSite.DEAD_TREE.x) - RailSite.STUMP_HEIGHT).length()
+		_climb.append_array([RailSite.log_step(0.0), RailSite.log_step(top_d * 0.5), RailSite.log_step(top_d - 0.15)])
+		_cut_to(CLIMB_EYE, CLIMB_AIM)
+	_climb.append(RailSite.stand_spot())
+	_climb_done_t = -1.0
+	var first: Vector3 = _climb[0]
+	player.stand_at(from, atan2(-(first.x - from.x), -(first.z - from.z)))
+	player.seat_walk = CLIMB_SPEED
+
+
+## 一幀：往下一個點走；全部走完就弓著身頂住車頭、鏡頭換到阿展這一邊。回傳可以開始瞄了沒
+func _climb_tick(delta: float) -> bool:
+	if not _climb.is_empty():
+		_walk_seat(player.global_position, _climb[0], delta)
+		if player.seat_walk == 0.0:
+			_climb.pop_front()
+			if _climb.is_empty():
+				player.move_seat(RailSite.stand_spot(), -PI * 0.5)
+				player.puppet().set_pose("brace", 0.2)
+				_cut_to(RailSite.FINAL_EYE, RailSite.FINAL_AIM)
+				_climb_done_t = 0.0
+				Sfx.play_at(level, "step_wood", player.global_position, -6.0, 0.1)
+				hud.show_bark(azhan, "BARK_AZHAN_BRACE_WARN", 2.8, AZHAN_KEY)
+			else:
+				player.seat_walk = CLIMB_SPEED
+		return false
+	_climb_done_t += delta
+	return _climb_done_t >= CLIMB_SETTLE
 
 
 ## 畫面黑的那一刻：諾恩收劍、站到位（坡底：橋面上弓著身頂住車頭；坡頂：握著絞盤的搖把）、席菈到阿展這一邊瞄著車扣、
@@ -474,6 +592,11 @@ func _pose_for_final() -> void:
 		_crank_t = 0.0
 		site.slide_cart(CRANK_LOWER, CRANK_SHOT_SEC, Tween.TRANS_SINE)
 		_cut_to(RailSite.CRANK_EYE, RailSite.CRANK_AIM)
+	_pose_cast()
+
+
+## 席菈到阿展這一邊瞄著車扣、阿展站到斷口邊上
+func _pose_cast() -> void:
 	var mark: Vector3 = site.buckle.global_position
 	sera.global_position = RailSite.SERA_SHOT + Vector3(0, sera.global_position.y, 0)
 	sera.hold_at = RailSite.SERA_SHOT
@@ -501,7 +624,24 @@ func promise_is_signal() -> bool:
 func interact_hint() -> Dictionary:
 	if final_step == 2 and promise_is_signal():
 		return {"fmt": tr("HINT_RAIL_SIGNAL"), "action": Interactable.ACTION, "progress": -1.0, "in_cutscene": true}
+	if brace_open():
+		return {"fmt": tr("HINT_RAIL_BRACE"), "action": Interactable.ACTION, "progress": -1.0, "in_cutscene": true}
 	return {}
+
+
+## 坡底：車扣彈開了、還沒頂住、還來得及
+func brace_open() -> bool:
+	return final_step == 4 and final_route == "bottom" and not _braced and _final_t < BRACE_WINDOW
+
+
+## 玩家頂住車頭（按鍵，或測試直接叫）
+func brace() -> void:
+	if not brace_open():
+		return
+	_braced = true
+	_braced_at = _final_t
+	Sfx.play_at(level, "step_wood", player.global_position, -3.0, 0.05)
+	hud.show_banner("CH1_RAIL_BRACED", 1.6)
 
 
 ## 玩家給信號（按鍵，或測試直接叫）
@@ -522,11 +662,12 @@ func _turn_crank(delta: float) -> void:
 func _tick_final(delta: float) -> void:
 	_final_t += delta
 	var top: bool = final_route == "top"
-	if top and (final_step > 1 or _final_t > DIM.x):
+	if top and final_step <= 5 and (final_step > 1 or _final_t > DIM.x):
 		_turn_crank(delta)
 	match final_step:
 		1:
-			if _final_t >= DIM.x + DIM.y + DIM.z + (CRANK_SHOT_SEC if top else 0.0):
+			var aim_now: bool = _final_t >= DIM.x + DIM.y + DIM.z + CRANK_SHOT_SEC if top else _climb_tick(delta)
+			if aim_now:
 				final_step = 2
 				_final_t = 0.0
 				if top:
@@ -552,35 +693,88 @@ func _tick_final(delta: float) -> void:
 				_on_buckle_hit()
 		4:
 			if not top:
+				if not _braced:
+					# 還沒頂住：車一直往下壓、他被推著退；時間到了就接車失手
+					if _final_t > 0.3:
+						site.cart_slide += BRACE_CREEP * delta
+					if Input.is_action_just_pressed(Interactable.ACTION) or (_auto_brace and _final_t >= 0.5):
+						brace()
+					elif _final_t >= BRACE_WINDOW:
+						_fail_catch()
+						return
 				player.move_seat(RailSite.stand_spot(site.cart_slide))
 			if not _pulling and _final_t >= PULL_AT:
 				_pulling = true
 				azhan.gesture("pull")
-			if not _hauled and _final_t >= HAUL_AT:
+			if not _hauled and _final_t >= (HAUL_AT if top else maxf(HAUL_AT, _braced_at + 0.3)) and (top or _braced):
 				_hauled = true
 				site.set_brake(0.45)
 				Sfx.play_at(level, "door_creak", site.cart.global_position, -6.0, 0.05)
 				hud.show_bark(azhan, "BARK_AZHAN_BRAKE", 2.4, AZHAN_KEY)
 			if _final_t >= CORD_FLY_SEC:
-				# 繩頭落到他手上了：跟著那隻手（往下拉）
-				var hand: Node3D = azhan.puppet.hand("L")
-				var grip: Vector3 = hand.global_position if hand != null else RailSite.CORD_CATCH
-				site.cord_end = site.cord_end.lerp(grip, minf(delta * 14.0, 1.0))
-			if _final_t >= BRAKE_SEC:
-				final_step = 5
+				_follow_hand(delta)
+			if _final_t >= (BRAKE_SEC if top else maxf(BRAKE_SEC, _braced_at + 1.4)) and _hauled:
+				_start_descent()
+		7:
+			# 接車失手：車翻進泥灘、他被撞下橋面（演完放開，走到車旁扳回來）
+			if _final_t >= FAIL_SEC:
+				_end_fail()
+		8:
+			# 扳車：兩人把陷在泥裡的車扳起來，畫面暗一下推回主軌
+			if _final_t >= PRY_SEC + 0.3:
+				final_step = 9
 				_final_t = 0.0
-				hud.dim_blink(DIM.x, DIM.y, DIM.z, _park)
+				hud.dim_blink(DIM.x, DIM.y, DIM.z, _park_after_pry)
+		9:
+			if _final_t >= DIM.x + DIM.y + DIM.z + PULL_HOME_SEC:
+				_finish_final()
 		5:
-			if _final_t >= DIM.x + DIM.y + DIM.z:
-				final_step = 0
-				level.lock_for_cutscene(false)
-				hud.objective_held = false
-				for e: Node in _paused_foes:
-					if is_instance_valid(e):
-						e.set_physics_process(true)
-				_paused_foes.clear()
-				hud.show_banner("CH1_RAIL_SAVED", 3.0)
-				Game.start_dialogue(SAVED_DIALOGUE)
+			_follow_hand(delta)
+			if top:
+				if _final_t >= LOWER_SEC:
+					# 放到主軌上了：阿展把拉桿拉到底，畫面暗一下諾恩從坡頂下來
+					final_step = 6
+					_final_t = 0.0
+					_set_brake_home()
+					hud.dim_blink(DIM.x, DIM.y, DIM.z, _bring_down)
+			else:
+				if _final_t < HOP_SEC:
+					# 從橋面跳下來（一道小弧）
+					var k: float = _final_t / HOP_SEC
+					var from: Vector3 = RailSite.stand_spot(LURCH.x)
+					player.move_seat(from.lerp(HOP_TO, k) + Vector3.UP * sin(k * PI) * 0.35)
+				elif not _mired:
+					player.move_seat(HOP_TO)
+					if _final_t >= HOP_SEC + SLIP_SEC:
+						_mire()
+				if _mired and player.seat_walk > 0.0:
+					_walk_seat(player.global_position, _push_spot(PUSH_OFFSET_N), delta)
+				if _mired and _final_t >= HOP_SEC + SLIP_SEC + MIRED_SEC:
+					_start_push()
+		6:
+			_follow_hand(delta)
+			if top:
+				if _final_t >= DIM.x + DIM.y + DIM.z:
+					_finish_final()
+			else:
+				if _pushing:
+					player.move_seat(_push_spot(PUSH_OFFSET_N))
+					var at: Vector3 = _push_spot(PUSH_OFFSET_S)
+					sera.global_position = Vector3(at.x, sera.global_position.y, at.z)
+				if _pushing and _final_t >= PUSH_SEC:
+					# 推出軟泥了：兩人放手站起來，車自己滑回主軌
+					_pushing = false
+					player.puppet().set_pose("", 0.25)
+					sera.puppet().set_pose("", 0.25)
+					sera.set_physics_process(true)
+					sera.hold_at = sera.global_position
+					sera.hold_look = RailSite.cart_spot(true)
+					player.move_seat(player.global_position, PI * 0.5)
+					var roll: Tween = site.create_tween()
+					roll.tween_property(site, "cart_slide", RailSite.slide_to(RailSite.CART_HOME_X), ROLL_SEC).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+					get_tree().create_timer(ROLL_SEC * 0.55, false, true).timeout.connect(_set_brake_home)
+				if _final_t >= PUSH_SEC + ROLL_SEC + 0.3:
+					_finish_final()
 
 
 ## 席菈擊發：一瓶從弩口飛向車扣（跟射諾恩的是同一種瓶子，只是不上狀態；坡底那一條剛好從他耳邊擦過去）
@@ -601,6 +795,8 @@ func _on_buckle_hit() -> void:
 		return
 	final_step = 4
 	_final_t = 0.0
+	_braced = false
+	_braced_at = 0.0
 	player.puppet().head = ""
 	site.cart_stuck = false
 	site.pop_buckle(RailSite.CORD_CATCH, CORD_FLY_SEC)
@@ -609,32 +805,281 @@ func _on_buckle_hit() -> void:
 	RockDebris.burst(level, site.buckle.global_position, Vector3.UP, 8, 0.07, BUCKLE_GOLD, Vector2(2.0, 5.0), 2.5)
 
 
-## 畫面黑的那一刻：車停回主軌、三個人站到車旁邊；記下走的是哪一條
-func _park() -> void:
+## 連拍用：跳過前面，直接擺成煞車剛拉住的樣子（車扣彈開、車滑了一小步、繩在阿展手上），開始往下走
+func _jump_to_descent(route: String) -> void:
+	final_route = route
+	level.lock_for_cutscene(true)
+	hud.objective_held = true
+	for e: Node in get_tree().get_nodes_in_group("enemies"):
+		if e.is_physics_processing():
+			e.set_physics_process(false)
+			_paused_foes.append(e)
+	_pose_for_final()
+	site.cart_stuck = false
+	site.cart_slide = LURCH.y if route == "top" else LURCH.x
+	site.pop_buckle(RailSite.CORD_CATCH, 0.05)
+	site.set_brake(0.05)
+	if route == "bottom":
+		player.move_seat(RailSite.stand_spot(site.cart_slide))
+	_start_descent()
+
+
+## 接車失手：車把他撞下橋面、翻出棧橋北邊的邊、滑進底下的泥灘；煞車繩從阿展手上被扯走
+func _fail_catch() -> void:
+	final_step = 7
+	_final_t = 0.0
+	site.wreck_cart(WRECK_SEC)
+	player.puppet().set_pose("", 0.1)
+	player.puppet().head = ""
+	var from: Vector3 = player.global_position
+	player.move_seat(from, atan2(-(from.x - KNOCK_TO.x), -(from.z - KNOCK_TO.z)))
+	var knock: Tween = create_tween()
+	knock.tween_method(func(k: float) -> void: player.move_seat(from.lerp(KNOCK_TO, k) + Vector3.UP * sin(k * PI) * 0.45), 0.0, 1.0, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	Sfx.play_at(level, "blunt", player.global_position, -4.0, 0.05)
+	azhan.puppet.stop_action()
+	hud.show_bark(azhan, "BARK_AZHAN_RUNAWAY", 2.6, AZHAN_KEY)
+	_cut_to(CLIMB_EYE, RailSite.WRECK_SPOT + Vector3(-1.2, 0.8, 1.2))
+	get_tree().create_timer(WRECK_SEC, false, true).timeout.connect(func() -> void:
+		RockDebris.burst(level, RailSite.WRECK_SPOT + Vector3(0, 0.2, 0), Vector3.UP, 20, 0.12, MUD_BITS, Vector2(2.0, 4.5), 0.8)
+		Sfx.play_at(level, "slime_splat", RailSite.WRECK_SPOT, 0.0, 0.05)
+		Sfx.play_at(level, "treant_fall", RailSite.WRECK_SPOT, -8.0, 0.1))
+
+
+## 接車失手演完：記下來（讀檔也在泥灘裡）、放開，叫玩家繞下去扳回來
+func _end_fail() -> void:
+	final_step = 0
+	Game.session.set_flag(FLAG_MIRED, true)
+	if final_camera != null and is_instance_valid(final_camera):
+		final_camera.hold_sec = 0.0
+	final_camera = null
+	player.stand_up()
+	player.sheathe(false)
+	sera.hold_at = Vector3.INF
+	sera.hold_look = Vector3.INF
+	level.lock_for_cutscene(false)
+	hud.objective_held = false
+	for e: Node in _paused_foes:
+		if is_instance_valid(e):
+			e.set_physics_process(true)
+	_paused_foes.clear()
+	hud.show_banner("CH1_RAIL_WRECKED", 4.0)
+	if sera.joined:
+		hud.show_bark(sera, "BARK_SERA_WRECKED", 4.0, Sera.NAME_KEY)
+	Game.session.autosave()
+
+
+## 扳車：走到陷在泥灘裡的車旁按互動——兩人弓著身頂住車側，把它扳起來
+func _start_pry() -> void:
+	if final_step != 0 or is_settled() or not _flag(FLAG_MIRED):
+		return
+	final_route = "bottom"
+	final_step = 8
+	_final_t = 0.0
+	level.lock_for_cutscene(true)
+	hud.objective_held = true
+	for e: Node in get_tree().get_nodes_in_group("enemies"):
+		if e.is_physics_processing():
+			e.set_physics_process(false)
+			_paused_foes.append(e)
+	_cut_to(CLIMB_EYE, RailSite.WRECK_SPOT + Vector3(0, 0.6, 0))
+	var wreck: Vector3 = RailSite.WRECK_SPOT
+	var side: Vector3 = Vector3(sin(RailSite.WRECK_ROT.y), 0.0, cos(RailSite.WRECK_ROT.y))
+	var me: Vector3 = Vector3(wreck.x, 0.0, wreck.z) - side * 0.95
+	player.sheathe(true)
+	player.stand_at(me, atan2(-(wreck.x - me.x), -(wreck.z - me.z)))
+	player.puppet().set_pose("brace", 0.2)
+	if sera.joined:
+		var her: Vector3 = Vector3(wreck.x, sera.global_position.y, wreck.z) + side * 0.95 + Vector3(0.35, 0, -0.2)
+		sera.set_physics_process(false)
+		sera.velocity = Vector3.ZERO
+		sera.puppet().set_move_speed(0.0)
+		sera.global_position = her
+		sera.rotation.y = atan2(-(wreck.x - her.x), -(wreck.z - her.z))
+		sera.puppet().set_pose("brace", 0.2)
+		hud.show_bark(sera, "BARK_SERA_PUSH", 2.0, Sera.NAME_KEY)
+	var from_rot: Vector3 = site.cart.rotation
+	var up_rot: Vector3 = Vector3(0.0, RailSite.WRECK_ROT.y, 0.0)
+	var from: Vector3 = site.cart.position
+	var lift: Tween = site.create_tween()
+	lift.tween_interval(0.25)
+	lift.tween_method(func(k: float) -> void:
+		site.cart.rotation = from_rot.lerp(up_rot, k)
+		site.cart.position = from.lerp(Vector3(from.x, 0.16, from.z), k), 0.0, 1.0, PRY_SEC - 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	Sfx.play_at(level, "swamp_bubble", wreck, -4.0, 0.1)
+	Sfx.play_at(level, "door_creak", wreck, -8.0, 0.1)
+
+
+## 扳起來了、畫面黑的那一刻：車推回主軌、三個人在車旁；阿展用左手把煞車拉到底
+func _park_after_pry() -> void:
+	site.park_cart()
+	site.lever.rotation.z = RailSite.LEVER_LOOSE
+	player.puppet().set_pose("", 0.0)
+	player.stand_up()
+	player.global_position = Vector3(RailSite.CART_HOME_X + 1.6, 0.05, RailSite.TRACK_Z + 1.5)
+	if not sera.is_physics_processing():
+		sera.set_physics_process(true)
+	sera.puppet().set_pose("", 0.0)
+	sera.global_position = Vector3(RailSite.CART_HOME_X + 2.6, sera.global_position.y, RailSite.TRACK_Z + 2.4)
+	azhan.pose = ""
+	azhan.global_position = RailSite.AZHAN_BRAKE
+	azhan.face(site.cart.global_position)
+	if final_camera != null and is_instance_valid(final_camera):
+		final_camera.queue_free()
+	final_camera = null
+	player.snap_camera()
+	get_tree().create_timer(DIM.z, false, true).timeout.connect(func() -> void:
+		azhan.gesture("pull")
+		get_tree().create_timer(HAUL_AT, false, true).timeout.connect(func() -> void:
+			site.set_brake(0.45)
+			Sfx.play_at(level, "door_creak", site.cart.global_position, -6.0, 0.05)
+			hud.show_bark(azhan, "BARK_AZHAN_BRAKE", 2.4, AZHAN_KEY)))
+
+
+## 繩頭在阿展手上：跟著那隻手（往下拉、退開的時候也拉著）
+func _follow_hand(delta: float) -> void:
+	var hand: Node3D = azhan.puppet.hand("L")
+	var grip: Vector3 = hand.global_position if hand != null else azhan.global_position + Vector3(0.2, 1.3, 0.0)
+	site.cord_end = site.cord_end.lerp(grip, minf(delta * 14.0, 1.0))
+
+
+## 煞車拉住了：車還在斷掉的棧橋上。從南邊的鏡頭看它回到主軌——阿展把拉桿放鬆一半、退開（繩還在手上）；
+## 坡頂：諾恩接著搖，繩把車一路放下來；坡底：諾恩跳下橋面，車自己滑下來
+func _start_descent() -> void:
+	final_step = 5
+	_final_t = 0.0
+	_mired = false
+	_pushing = false
+	_cut_to(RailSite.DESCENT_EYE, RailSite.DESCENT_AIM)
+	azhan.walk_to(AZHAN_EASE, 1.4)
+	site.lever.create_tween().tween_property(site.lever, "rotation:z", LEVER_EASE, 0.35)
+	Sfx.play_at(level, "door_creak", site.cart.global_position, -9.0, 0.08)
+	sera.hold_look = site.cart.global_position
+	var down: Tween = site.create_tween()
+	if final_route == "top":
+		player.puppet().pose_speed = 1.0
+		down.tween_property(site, "cart_slide", RailSite.slide_to(RailSite.CART_HOME_X), LOWER_SEC).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	else:
+		# 放手、轉身往西北跳下去
+		player.puppet().set_pose("", 0.15)
+		player.puppet().head = ""
+		player.move_seat(player.global_position, atan2(-(HOP_TO.x - player.global_position.x), -(HOP_TO.z - player.global_position.z)))
+		down.tween_interval(HOP_SEC * 0.6)
+		down.tween_property(site, "cart_slide", RailSite.slide_to(RailSite.MUD_STOP_X), SLIP_SEC + HOP_SEC * 0.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+
+
+## 坡底：車頭插進斷口底下的軟泥、停住（泥濺起來）；兩人走到車尾
+func _mire() -> void:
+	_mired = true
+	var sink: Tween = site.create_tween()
+	sink.tween_property(site, "cart_mud", 1.0, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var nose: Vector3 = site.cart.global_transform * Vector3(-RailSite.CART_LEN * 0.5, 0.1, 0.0)
+	RockDebris.burst(level, nose, Vector3(-0.6, 1.0, 0.0), 16, 0.11, MUD_BITS, Vector2(1.5, 3.5), 0.6)
+	Sfx.play_at(level, "slime_splat", nose, -2.0, 0.05)
+	Sfx.play_at(level, "swamp_bubble", nose, -8.0)
+	hud.show_banner("CH1_RAIL_MIRED", 2.6)
+	player.seat_walk = 1.4
+	sera.hold_at = _push_spot(PUSH_OFFSET_S)
+	sera.hold_look = site.cart.global_position
+
+
+## 推車的時候站哪（車尾的北邊／南邊；跟著車）
+func _push_spot(offset: Vector3) -> Vector3:
+	return Vector3(RailSite.CART_X - site.cart_slide, 0.05, RailSite.TRACK_Z) + offset
+
+
+## 定在原地的諾恩一步一步走到 to（腳步照 seat_walk 播、面向走的方向）；到了就停（seat_walk 歸零）
+func _walk_seat(from: Vector3, to: Vector3, delta: float) -> void:
+	var step: Vector3 = Vector3(to.x - from.x, 0.0, to.z - from.z)
+	var dist: float = step.length()
+	if dist < 0.04:
+		player.seat_walk = 0.0
+		player.move_seat(to)
+		return
+	var move: float = minf(player.seat_walk * delta, dist)
+	var k: float = move / dist
+	player.move_seat(Vector3(from.x + step.x * k, lerpf(from.y, to.y, k), from.z + step.z * k), atan2(-step.x, -step.z))
+
+
+## 坡底：兩人弓著身頂住車尾，把車推出軟泥（她不再自己走：位置跟著車）
+func _start_push() -> void:
+	final_step = 6
+	_final_t = 0.0
+	_pushing = true
+	player.seat_walk = 0.0
+	player.move_seat(_push_spot(PUSH_OFFSET_N), PI * 0.5)
+	player.puppet().set_pose("brace", 0.2)
+	sera.set_physics_process(false)
+	sera.velocity = Vector3.ZERO
+	sera.puppet().set_move_speed(0.0)
+	sera.global_position = _push_spot(PUSH_OFFSET_S) + Vector3(0, sera.global_position.y - 0.05, 0)
+	sera.rotation.y = PI * 0.5
+	sera.puppet().set_pose("brace", 0.2)
+	var push: Tween = site.create_tween().set_parallel(true)
+	push.tween_property(site, "cart_mud", 0.0, PUSH_SEC * 0.6).set_trans(Tween.TRANS_SINE).set_delay(0.2)
+	push.tween_property(site, "cart_slide", RailSite.slide_to(PUSH_TO_X), PUSH_SEC - 0.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT).set_delay(0.2)
+	Sfx.play_at(level, "swamp_bubble", site.cart.global_position, -6.0, 0.1)
+	hud.show_bark(sera, "BARK_SERA_PUSH", 2.0, Sera.NAME_KEY)
+
+
+## 車停在主軌上了：阿展把拉桿拉到底
+func _set_brake_home() -> void:
+	site.set_brake(0.3)
+	Sfx.play_at(level, "iron_clang", site.cart.global_position, -10.0, 0.05)
+
+
+## 坡頂：畫面黑的那一刻諾恩從坡頂下來、站到車旁邊
+func _bring_down() -> void:
+	player.puppet().pose_speed = 1.0
+	player.stand_up()
+	player.global_position = Vector3(RailSite.CART_HOME_X + 1.6, 0.05, RailSite.TRACK_Z + 1.5)
+	sera.hold_at = Vector3.INF
+	sera.global_position = Vector3(RailSite.CART_HOME_X + 2.6, sera.global_position.y, RailSite.TRACK_Z + 2.4)
+	if final_camera != null and is_instance_valid(final_camera):
+		final_camera.queue_free()
+	final_camera = null
+	player.snap_camera()
+
+
+## 演完：車停在主軌上、記下走的是哪一條、鏡頭回到玩家、放開，接救完車那段話
+func _finish_final() -> void:
+	final_step = 0
+	_pushing = false
 	if final_camera != null and is_instance_valid(final_camera):
 		final_camera.hold_sec = 0.0
 	final_camera = null
 	Game.session.set_flag(FLAG_ROUTE, final_route)
-	_settle()
+	_settle(true)
 	player.puppet().pose_speed = 1.0
 	player.puppet().head = ""
+	player.puppet().set_pose("", 0.2)
 	player.stand_up()
 	player.sheathe(false)
-	player.global_position = Vector3(RailSite.CART_HOME_X + 1.6, 0.05, RailSite.TRACK_Z + 1.5)
+	if not sera.is_physics_processing():
+		sera.set_physics_process(true)
+	sera.puppet().set_pose("", 0.2)
 	sera.hold_at = Vector3.INF
 	sera.hold_look = Vector3.INF
-	sera.global_position = Vector3(RailSite.CART_HOME_X + 2.6, sera.global_position.y, RailSite.TRACK_Z + 2.4)
-	player.snap_camera()
+	level.lock_for_cutscene(false)
+	hud.objective_held = false
+	for e: Node in _paused_foes:
+		if is_instance_valid(e):
+			e.set_physics_process(true)
+	_paused_foes.clear()
+	hud.show_banner("CH1_RAIL_SAVED", 3.0)
 	Game.session.autosave()
+	Game.start_dialogue(SAVED_DIALOGUE)
 
 
-## 車救下來之後的樣子（讀檔也叫）：車在主軌上、阿展站在車旁邊
-func _settle() -> void:
+## 車救下來之後的樣子（讀檔也叫）：車在主軌上、阿展站在車旁邊（live＝剛演完：他自己走過去，不是直接擺過去）
+func _settle(live: bool = false) -> void:
 	site.park_cart()
 	site.show_vines(RailRescue.VINES if rescue.rope_free else 0)
 	azhan.pose = ""
-	azhan.global_position = RailSite.AZHAN_BRAKE
-	azhan.face(site.cart.global_position)
+	if live:
+		azhan.walk_to(RailSite.AZHAN_BRAKE, 1.2)
+	else:
+		azhan.global_position = RailSite.AZHAN_BRAKE
+		azhan.face(site.cart.global_position)
 	if _flag(FLAG_PACKED):
 		for rack: MeshInstance3D in site.racks:
 			rack.visible = false

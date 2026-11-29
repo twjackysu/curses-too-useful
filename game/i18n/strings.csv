@@ -549,13 +549,23 @@ BARK_SERA_WAIT,I'll wait for you.,我等你。
 BARK_SERA_DUCK,"Norn, duck!",諾恩，低頭！
 BARK_AZHAN_BRAKE,...Got it!,……拉住了！
 CH1_RAIL_SAVED,The cart is safe on the main track,車停穩了
+CH1_RAIL_MIRED,The front sinks into the soft mud under the gap — it stopped,車頭插進斷口底下的軟泥——停住了
+BARK_SERA_PUSH,"One, two — push!",一、二——推！
+HINT_RAIL_BRACE,{key} Brace the cart!,{key} 頂住車頭！
+CH1_RAIL_BRACED,Braced — it stopped sliding,頂住了——車不再往下衝
+BARK_AZHAN_BRACE_WARN,"When the buckle pops, it'll lurch — brace it!",扣子一開，車會往下衝——頂住！
+BARK_AZHAN_RUNAWAY,"The cart — it's going over!",車、車翻下去了——！
+CH1_RAIL_WRECKED,The cart tipped into the mud below the trestle — go down and pry it out,車翻進棧橋底下的泥灘了——繞下去把它扳回來
+BARK_SERA_WRECKED,"Are you okay? The mud's soft... the cart should be fine. Let's go down and pry it out.",你沒事吧？底下的泥很軟……車應該沒壞。我們下去把它扳回來。
+HINT_RAIL_PRY,{key} Pry the cart out of the mud,{key} 把車從泥裡扳起來
+BARK_AZHAN_HINT_PRY,It's stuck in the mud down there... can you two pry it up? My left hand alone won't do it.,車卡在底下的泥灘裡……你們兩個扳得起來嗎？我一隻左手不夠。
 BARK_AZHAN_WAIT_MUSHROOMS,"Five mushrooms, then come back. I'll pack them into the cup racks for you.",採滿五朵再過來——我用杯架替你們一份一份裝。
 CH1_RAIL_PACKED,Azhan packed the five mushrooms into his cup racks,阿展把五朵毒蕈一份一份裝進杯架
 BARK_AZHAN_AFTER,"If you pass the apothecary on the way back, tell her I'll bring the cups myself. Later.",回程經過藥房的話，幫我說一聲——杯子我晚點自己送。
 BARK_AZHAN_HINT_REACH,"The brake lever's cord hangs down over the break. Your reach is longer than mine. Try it from the edge.",拉桿的繩垂在斷口上面。你手比我長，去斷口那邊搆搆看。
 BARK_AZHAN_HINT_WAYS,"Two ways. Up top, vines have the winch tied up. Cut them and the rope comes down. Or go down by the mud, find something to climb, and brace the cart's front.",兩條路：坡頂的絞盤被藤纏住了，砍開就能放繩；不然到坡底找東西墊腳，上去頂住車頭。
 BARK_AZHAN_HINT_WINCH,The rope's down! Go crank the winch. I'll be right here on the brake.,繩放下來了！去搖絞盤，煞車我在這邊等著拉。
-BARK_AZHAN_HINT_HOLD,You can climb up now! Get up there and brace the front. I'll take the brake.,能踩上去了！你上去頂住車頭，煞車我來。
+BARK_AZHAN_HINT_HOLD,"You can climb up now! Brace the front, I'll take the brake. The soft mud under the gap will catch it.",能踩上去了！你上去頂住車頭，煞車我來——滑下去有斷口底下那攤軟泥接著。
 DLG_CH1_RAIL_001,"Four buckles undone, one to go... and of course it's the one tied to the brake.",四個扣子都解開了，就剩這一個……偏偏跟煞車綁在一起。
 DLG_CH1_RAIL_002,Why not post a request at the guild for this?,這種事，怎麼不去公會發委託？
 DLG_CH1_RAIL_003,I went. The counter told me to write my name. (He lifts his right hand. The fingers won't close.),我去了。櫃檯要我寫名字。（他舉起右手——手指握不起來。）
@@ -606,7 +616,7 @@ DLG_CH1_NBACK_002,There was still a layer of mold on the barrel wall. I scraped 
 DLG_CH1_NBACK_002_BARREL,"It, it's hiccuping under the pot... so cute.",牠、牠在鍋底打嗝……好可愛。
 CARD_BACK_SMALL,Through the big doors,推開大門
 HINT_RAIL_WEIGH,{key} Set one of your mushrooms on the rack,{key} 放一朵採到的毒蕈到車架上
-CH1_RAIL_WEIGH,The cart sinks an inch. Rope hangs up the slope; soft mud lies below.,車身沉了一寸——上坡的樹梢掛著繩，下坡是一片軟泥
+CH1_RAIL_WEIGH,The cart sinks an inch. Rope hangs up the slope; soft mud waits under the gap.,車身沉了一寸——上坡的樹梢掛著繩，斷口底下有一攤軟泥
 BARK_SERA_CHAOS_DUCK,"It's loaded! Norn, duck... and take all of it!",裝好了！諾恩，低頭——全部接住！
 Q_CH1_OBJ_RAIL,Help the man on the rails get his cart down safely,幫木軌上的人把車停穩
 Q_CH1_OBJ_PACK,Bring the five mushrooms to Azhan by the cart,把五朵毒蕈拿去車旁給阿展

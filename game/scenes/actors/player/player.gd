@@ -110,6 +110,8 @@ const SWORD_GRIP: Vector3 = Vector3(0.0, 0.1, 0.0)
 var _puppet: Puppet
 ## 坐著的時候腳下在哪（Vector3.INF＝站著；sit_at）。坐著比站著矮多少（對話的鏡頭往下放）、站起來淡多久
 var _seat: Vector3 = Vector3.INF
+## 定在原地（stand_at）卻被關卡一步一步挪著走的時候（斷軌：踩著枯木走上橋面、跳下來、走到車尾）腳步照這個速度播（m/s；0＝站著不動）
+var seat_walk: float = 0.0
 const SIT_POSE: String = "sit"
 const SIT_DROP: float = 0.42
 const SIT_STAND_BLEND: float = 0.3
@@ -291,17 +293,20 @@ func stand_at(spot: Vector3, face_yaw: float) -> void:
 	remove_meta(TalkCamera.DROP_META)
 
 
-## 定在原地的時候（sit_at、stand_at）整個人被挪到 spot（斷軌：車往下滑一小步，頂著車頭的他跟著退）
-func move_seat(spot: Vector3) -> void:
+## 定在原地的時候（sit_at、stand_at）整個人被挪到 spot（斷軌：車往下滑一小步，頂著車頭的他跟著退）；給 face_yaw 就順便轉過去
+func move_seat(spot: Vector3, face_yaw: float = NAN) -> void:
 	if is_seated():
 		_seat = spot
 		global_position = spot
+		if not is_nan(face_yaw):
+			_body.rotation.y = face_yaw
 
 
 func stand_up() -> void:
 	if not is_seated():
 		return
 	_seat = Vector3.INF
+	seat_walk = 0.0
 	_puppet.set_pose("", SIT_STAND_BLEND)
 	remove_meta(TalkCamera.DROP_META)
 	stood_up.emit()
@@ -404,7 +409,7 @@ func _physics_process(delta: float) -> void:
 		else:
 			velocity = Vector3.ZERO
 			global_position = _seat
-			_puppet.set_move_speed(0.0)
+			_puppet.set_move_speed(seat_walk)
 			_buffered = ""
 			return
 	if talking:

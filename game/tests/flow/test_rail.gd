@@ -68,6 +68,14 @@ func _finish_dialogue() -> void:
 	assert_false(bool(_game().call("is_in_dialogue")), "對話按得完")
 
 
+## 等最後那一下演到第 step 步（最多 limit 幀）
+func _wait_step(rail: RailEvent, step: int, limit: int = 900) -> void:
+	var n: int = 0
+	while rail.final_step != step and n < limit:
+		await tree.physics_frame
+		n += 1
+
+
 ## 跟阿展講完、伸手試過：兩條走法開放
 func _meet_and_try(level: CorruptForest) -> void:
 	var rail: RailEvent = level.rail
@@ -92,6 +100,14 @@ func test_rail_site_is_on_the_map_and_builds() -> void:
 		assert_false(ForestMap.tree_ok(ForestMap.flat(spot)), "這裡不種樹：%s" % str(spot))
 	assert_true(RailSite.deck_y(RailSite.CART_X) > 1.6, "車卡在搆不到的高度")
 	assert_true(RailSite.tree_fall_angle() > 0.8 and RailSite.tree_fall_angle() < 1.4, "枯木倒下去是斜的（%.2f）" % RailSite.tree_fall_angle())
+	# 車的路：棧橋上 → 順著垂下來的斷軌 → 主軌，位置與斜度都接得起來（車往下放／滑下來的時候不會跳一下）
+	for x: float in [RailSite.DECK_END_X, RailSite.GROUND_X]:
+		var hi: Array = RailSite.cart_pose(x + 0.01)
+		var lo: Array = RailSite.cart_pose(x - 0.01)
+		assert_true((hi[0] as Vector3).distance_to(lo[0] as Vector3) < 0.03 and absf(float(hi[1]) - float(lo[1])) < 0.03, "x＝%.2f 接得起來" % x)
+	assert_true((RailSite.cart_pose(RailSite.CART_X)[0] as Vector3).distance_to(RailSite.cart_spot(false)) < 0.001, "卡著的位置")
+	assert_true((RailSite.cart_pose(RailSite.CART_HOME_X)[0] as Vector3).distance_to(RailSite.cart_spot(true)) < 0.001, "主軌上停的位置")
+	assert_true(RailSite.MUD_STOP_X - RailSite.CART_LEN * 0.5 < RailSite.CATCH_MUD.x + RailSite.CATCH_RADIUS, "車停下來時車頭在軟泥上")
 	_game().call("new_game", false)
 	_session().set_flag(CorruptForest.FLAG_JOINED, true)
 	_level = (load(LEVEL) as PackedScene).instantiate() as CorruptForest
@@ -286,7 +302,23 @@ func test_top_route_cut_vines_fast_then_sera_waits_for_the_signal() -> void:
 	assert_true(rail.site.cord_end.distance_to(rail.azhan.global_position) < 2.6, "繩頭在他手上（離他 %.2f m）" % rail.site.cord_end.distance_to(rail.azhan.global_position))
 	assert_true(hud.bark_keys().has("BARK_AZHAN_BRAKE"), "「……拉住了！」")
 	assert_true(rail.site.lever.rotation.z > RailSite.LEVER_LOOSE + 0.2, "拉桿被拉倒了")
-	await _frames(160)
+	# 煞車拉住之後不再暗一下就擺好：從南邊看繩把車一路放下棧橋、順著斷軌放到主軌上
+	await _wait_step(rail, 5)
+	assert_true(rail.final_camera != null and rail.final_camera.global_position.distance_to(RailSite.DESCENT_EYE) < 1.0, "從南邊看車回到主軌")
+	assert_eq(player.puppet().pose, "crank", "他接著搖")
+	var hook: Node3D = level.get_node("RailSite/Mast/RopeDown/Hook") as Node3D
+	assert_true(hook.global_position.distance_to(rail.site.ring_point()) < 0.2, "鉤子鉤在車尾的鐵環上")
+	await _frames(int(RailEvent.LOWER_SEC * 30.0))
+	var mid: Vector3 = rail.site.cart.global_position
+	assert_true(mid.x < RailSite.CART_X - 1.5 and mid.x > RailSite.CART_HOME_X + 0.5, "車被繩放下來一半（x＝%.2f）" % mid.x)
+	assert_true(hook.global_position.distance_to(rail.site.ring_point()) < 0.2, "放下來的時候鉤子跟著車")
+	assert_true(rail.azhan.global_position.distance_to(RailSite.AZHAN_PULL) > 0.4, "阿展退開，不擋車（繩還在他手上）")
+	assert_true(rail.site.cord.visible and rail.site.cord_end.distance_to(rail.azhan.global_position) < 2.6)
+	await _frames(int(RailEvent.LOWER_SEC * 30.0) + 4)
+	assert_eq(rail.final_step, 6, "放到主軌上了：畫面暗一下他從坡頂下來")
+	assert_true(rail.site.cart.global_position.distance_to(RailSite.cart_spot(true)) < 0.05, "車在主軌上（%s）" % str(rail.site.cart.global_position))
+	assert_true(absf(rail.site.cart.rotation.z) < 0.01, "平的")
+	await _wait_step(rail, 0)
 	assert_eq(rail.final_step, 0, "演完了")
 	assert_false(player.is_sheathed(), "劍回到手上")
 	assert_false(hud.objective_held, "目標不再收著")
@@ -378,10 +410,18 @@ func test_bottom_route_treant_fells_the_tree_and_sera_shouts_duck() -> void:
 	assert_false(rail.tree_chop.active)
 	assert_true(rail.hold_use.enabled and rail.hold_use.position.distance_to(RailEvent.TREE_FOOT) < 0.01, "從枯木腳下踩上去")
 	treant.set_physics_process(true)
+	player.global_position = RailEvent.TREE_FOOT + Vector3(0.3, 0.05, -0.2)
 	rail.hold_use.use(player)
 	assert_false(treant.is_physics_processing(), "演的時候敵人不動")
-	await _frames(70)
+	# 不再暗一下就站上去：從北邊看他踩著樹樁、順著倒下來的樹幹走上橋面
+	assert_true(rail.final_camera != null and rail.final_camera.global_position.distance_to(RailEvent.CLIMB_EYE) < 1.0, "從泥灘那一邊看他走上去")
+	await _frames(40)
+	assert_true(player.puppet().move_speed > 0.5 and player.puppet().pose == "", "一步一步走")
+	assert_true(player.global_position.y > 0.3 and player.global_position.y < RailSite.deck_y(RailSite.DEAD_TREE.x), "踩在樹幹上（%s）" % str(player.global_position))
+	assert_eq(rail.final_step, 1)
+	await _wait_step(rail, 2)
 	assert_true(player.global_position.distance_to(RailSite.stand_spot()) < 0.1, "諾恩站在橋面上、車頭旁邊（%s）" % str(player.global_position))
+	assert_true(rail.final_camera.global_position.distance_to(RailSite.FINAL_EYE) < 1.0, "頂住之後換到阿展這一邊")
 	assert_true(player.is_sheathed() and player.puppet().pose == "brace", "收劍、弓著身兩手頂住車頭")
 	assert_true(RailSite.cart_spot(false).x - RailSite.CART_LEN * 0.5 - player.global_position.x < 1.1, "手搆得到車頭")
 	assert_true(hud.bark_keys().has("BARK_SERA_DUCK"), "「諾恩，低頭！」")
@@ -389,15 +429,106 @@ func test_bottom_route_treant_fells_the_tree_and_sera_shouts_duck() -> void:
 	await _frames(110)
 	assert_true(rail.site.cart_slide > RailEvent.LURCH.x * 0.8, "車扣彈開：車往下滑一小步")
 	assert_true(player.global_position.distance_to(RailSite.stand_spot(rail.site.cart_slide)) < 0.1, "他被車頂著退一步")
-	assert_true(rail.interact_hint().is_empty(), "不用給信號")
-	await _frames(300)
+	# 不用給信號，但車扣一開要頂住車頭（畫面下方有提示）
+	assert_true(rail.brace_open(), "還沒頂住、還來得及")
+	assert_eq(str(rail.interact_hint().get("fmt", "")), tr("HINT_RAIL_BRACE"), "畫面下方：頂住車頭")
+	assert_false(hud.bark_keys().has("BARK_AZHAN_BRAKE"), "還沒頂住：阿展拉不住")
+	rail.brace()
+	assert_false(rail.brace_open())
+	assert_true(rail.interact_hint().is_empty(), "頂住了：提示收掉")
+	# 煞車拉住之後：他跳下橋面，車自己滑下來、車頭插進斷口底下的軟泥停住，兩人把它推出來，它滑回主軌（不再暗一下就擺好）
+	await _wait_step(rail, 5)
+	assert_true(rail.final_camera != null and rail.final_camera.global_position.distance_to(RailSite.DESCENT_EYE) < 1.0, "從南邊看")
+	await _frames(int(RailEvent.HOP_SEC * 60.0) + 2)
+	assert_true(player.global_position.y < 0.2 and player.global_position.distance_to(RailEvent.HOP_TO) < 0.3, "他從橋面跳下來（%s）" % str(player.global_position))
+	assert_eq(player.puppet().pose, "", "放開車頭")
+	await _frames(int(RailEvent.SLIP_SEC * 60.0) + 16)
+	assert_true(rail.site.cart_mud > 0.5, "車頭插進軟泥")
+	assert_true(absf(rail.site.cart.global_position.x - RailSite.MUD_STOP_X) < 0.15, "停在斷口底下（x＝%.2f）" % rail.site.cart.global_position.x)
+	var nose: Vector3 = rail.site.cart.global_transform * Vector3(-RailSite.CART_LEN * 0.5, 0.0, 0.0)
+	assert_true(Vector2(nose.x - RailSite.CATCH_MUD.x, nose.z - RailSite.CATCH_MUD.z).length() < RailSite.CATCH_RADIUS * 1.25 and nose.y < 0.3, "車頭在軟泥裡（%s）" % str(nose))
+	assert_eq(hud.banner_text(), "CH1_RAIL_MIRED")
+	assert_not_null(level.get_node_or_null("RailSite/CatchMud"), "斷口底下那攤軟泥")
+	await _wait_step(rail, 6)
+	assert_eq(player.puppet().pose, "brace", "他頂住車尾")
+	assert_eq(level.sera.puppet().pose, "brace", "席菈也頂住車尾")
+	var cart_x: float = rail.site.cart.global_position.x
+	assert_true(player.global_position.x > cart_x + 0.8 and level.sera.global_position.x > cart_x + 0.8, "兩人在車尾（上坡那一頭）")
+	assert_true(absf(player.global_position.z - level.sera.global_position.z) > 1.0, "一人一邊")
+	assert_true(hud.bark_keys().has("BARK_SERA_PUSH"), "「一、二——推！」")
+	await _frames(int(RailEvent.PUSH_SEC * 60.0) + 4)
+	assert_true(rail.site.cart_mud < 0.05 and rail.site.cart.global_position.x < RailEvent.PUSH_TO_X + 0.2, "推出軟泥了（x＝%.2f）" % rail.site.cart.global_position.x)
+	await _wait_step(rail, 0)
 	assert_eq(rail.final_step, 0)
+	assert_true(level.sera.is_physics_processing(), "她又會自己走了")
 	assert_eq(str(s.state.get_flag(RailEvent.FLAG_ROUTE, "")), "bottom")
 	assert_true(treant.is_physics_processing(), "演完放開")
 	assert_true(player.global_position.y < 0.5, "回到地面（y＝%.2f）" % player.global_position.y)
 	var runner: DialogueRunner = _game().get("dialogue") as DialogueRunner
 	runner.advance()
 	assert_eq(runner.current_text(), "DLG_CH1_RAILS_002_DUCK")
+	_finish_dialogue()
+	assert_true(rail.is_saved())
+
+
+## 坡底接車失手：車扣彈開時沒頂住，車把他撞下橋面、翻進底下的泥灘；放開之後走過去扳回來（讀檔也在泥灘裡）→ 阿展拉煞車 → 救完車那段話
+func test_bottom_route_missed_brace_lands_the_cart_in_the_mud_and_it_can_be_pried_back() -> void:
+	var level: CorruptForest = _load_exploring("medicine")
+	var s: GameSession = _session()
+	var hud: Hud = level.get_node("Hud") as Hud
+	var player: PlayerController = level.get_node("Player") as PlayerController
+	var rail: RailEvent = level.rail
+	await _meet_and_try(level)
+	s.state.items[RailEvent.SHIELD_ITEM] = 1
+	await _frames(2)
+	rail.shield_use.use(player)
+	await _frames(2)
+	player.global_position = RailSite.REACH_SPOT + Vector3(-0.5, 0.05, 0.4)
+	rail.hold_use.use(player)
+	assert_eq(rail.final_step, 1, "從斷口踩著盾走上去")
+	await _wait_step(rail, 4)
+	assert_true(rail.brace_open())
+	await _wait_step(rail, 7)
+	assert_eq(rail.final_step, 7, "沒頂住：接車失手")
+	assert_true(hud.bark_keys().has("BARK_AZHAN_RUNAWAY"))
+	await _wait_step(rail, 0)
+	assert_true(bool(s.state.get_flag(RailEvent.FLAG_MIRED, false)), "記下來：車在泥灘裡")
+	assert_eq(str(s.state.get_flag(RailEvent.FLAG_ROUTE, "")), "", "還沒救下來")
+	assert_true(rail.site.cart.global_position.distance_to(RailSite.WRECK_SPOT) < 0.3, "車陷在棧橋底下的泥灘（%s）" % str(rail.site.cart.global_position))
+	assert_true(Vector2(RailSite.WRECK_SPOT.x, RailSite.WRECK_SPOT.z).distance_to(Vector2(ForestMap.RAIL_MUD.x, ForestMap.RAIL_MUD.y)) < RailSite.MUD_RADIUS, "在泥灘的黑泥上")
+	assert_true(player.global_position.y < 0.3, "他被撞下橋面（y＝%.2f）" % player.global_position.y)
+	assert_false(bool(_game().call("is_player_locked")), "放開了")
+	assert_eq(hud.banner_text(), "CH1_RAIL_WRECKED")
+	assert_true(hud.bark_keys().has("BARK_SERA_WRECKED"))
+	await _frames(2)
+	assert_true(rail.pry_use.enabled, "可以去扳")
+	assert_false(rail.hold_use.enabled or rail.winch_use.enabled or rail.vine_knot.active, "車不在棧橋上了：別的走法收起來")
+	assert_eq(rail.azhan_hint(), "BARK_AZHAN_HINT_PRY")
+	level.free()
+	# 讀檔：車還在泥灘裡
+	_level = (load(LEVEL) as PackedScene).instantiate() as CorruptForest
+	tree.root.add_child(_level)
+	for e: Node in tree.get_nodes_in_group("enemies"):
+		e.set_physics_process(false)
+	await _frames(2)
+	rail = _level.rail
+	player = _level.get_node("Player") as PlayerController
+	assert_true(rail.site.cart.global_position.distance_to(RailSite.WRECK_SPOT) < 0.3, "讀檔：車還在泥灘裡")
+	assert_false(rail.site.cord_tail.visible or rail.site.buckle.visible)
+	await _frames(2)
+	assert_true(rail.pry_use.enabled)
+	player.global_position = RailSite.WRECK_SPOT + Vector3(-1.2, 0.0, -1.0)
+	rail.pry_use.use(player)
+	assert_eq(rail.final_step, 8, "扳車")
+	await _frames(30)
+	assert_eq(player.puppet().pose, "brace", "弓著身頂住車側")
+	await _wait_step(rail, 0)
+	assert_eq(str(_session().state.get_flag(RailEvent.FLAG_ROUTE, "")), "bottom", "扳回來推回主軌")
+	assert_true(rail.site.cart.global_position.distance_to(RailSite.cart_spot(true)) < 0.05, "車在主軌上")
+	assert_true(rail.site.lever.rotation.z > RailSite.LEVER_SET - 0.05, "阿展把煞車拉到底")
+	assert_true((_level.get_node("Hud") as Hud).bark_keys().has("BARK_AZHAN_BRAKE"))
+	var runner: DialogueRunner = _game().get("dialogue") as DialogueRunner
+	assert_true(runner != null and runner.is_running(), "救完車那段話")
 	_finish_dialogue()
 	assert_true(rail.is_saved())
 

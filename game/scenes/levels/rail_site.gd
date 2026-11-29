@@ -57,6 +57,9 @@ const SERA_SHOT: Vector3 = Vector3(51.6, 0.0, -41.0)
 ## 最後那一下的鏡頭（從阿展這一邊看過去：左邊斷口邊上的阿展、中間的車與頂著它的諾恩、右邊舉弩的席菈）：鏡頭在哪、看著哪
 const FINAL_EYE: Vector3 = Vector3(47.0, 2.6, -39.4)
 const FINAL_AIM: Vector3 = Vector3(53.2, 2.0, -42.9)
+## 車放下來／滑下來那一段的鏡頭（從南邊看：右邊棧橋的低頭、中間垂下來的斷軌與底下的軟泥、左邊主軌上車要停的地方）
+const DESCENT_EYE: Vector3 = Vector3(48.4, 2.6, -36.2)
+const DESCENT_AIM: Vector3 = Vector3(50.2, 0.9, -43.0)
 ## 坡頂那一條的第一個鏡頭（從南邊看：右邊搖絞盤的諾恩、左邊遠處繩吊著的車）
 const CRANK_EYE: Vector3 = Vector3(66.0, 1.7, -34.9)
 const CRANK_AIM: Vector3 = Vector3(62.6, 1.25, -39.6)
@@ -74,6 +77,23 @@ const ROPE_SEGS: int = 7
 const WEIGH_SPOT: Vector3 = Vector3(49.0, 0.0, -43.0)
 ## 泥灘那一片黑泥多大（空地本身比它大：樹人站在遠端）
 const MUD_RADIUS: float = 4.6
+## 斷口底下那攤接得住車的軟泥（坡底那一條：車順著垂下來的斷軌滑下來，車頭插進這裡停住）：中心、半徑
+const CATCH_MUD: Vector3 = Vector3(50.6, 0.0, -43.0)
+const CATCH_RADIUS: float = 1.25
+## 車在路上 x 的地方：車頭碰到棧橋低頭時車的中心（再往西就順著垂下來的斷軌往下）、整台車回到地面上的主軌時車的中心
+const DECK_END_X: float = 52.85
+const GROUND_X: float = 49.65
+## 坡底那一條車滑下來停在哪（車頭插進軟泥）、插進去多深、車頭往下栽多少（弧度）
+const MUD_STOP_X: float = 50.75
+const MUD_SINK: float = 0.13
+const MUD_NOSE: float = 0.2
+## 接車失手：車翻出棧橋北邊的邊、陷進底下的泥灘——停在哪、怎麼斜（車頭朝西北、側翻一點、一頭埋進泥裡）
+const WRECK_SPOT: Vector3 = Vector3(55.3, 0.05, -46.9)
+const WRECK_ROT: Vector3 = Vector3(0.42, 0.55, -0.22)
+## 掛繩鉤在車上的哪裡（車的本地座標：上坡那一頭的車邊上一個鐵環）
+const RING_LOCAL: Vector3 = Vector3(0.88, 0.86, 0.0)
+## 枯木倒下去之後留在原地的那一截樹樁多高（樹幹從這個高度斷開倒下去）
+const STUMP_HEIGHT: float = 0.45
 
 var cart: Node3D
 var buckle: Node3D
@@ -105,13 +125,17 @@ var _rope: StandardMaterial3D
 var _rock_t: float = 0.0
 ## 車還卡在坡上（會輕輕晃）
 var cart_stuck: bool = true
-## 車從卡住的地方往下坡滑了多遠（公尺；最後那一下：繩放一段、車扣彈開滑一小步）
+## 車停回主軌了（park_cart；之後不再照 cart_slide 擺）
+var cart_parked: bool = false
+## 車從卡住的地方往下坡滑了多遠（公尺；最後那一下：繩放一段、車扣彈開滑一小步、再一路放下來／滑下來，見 cart_pose）
 var cart_slide: float = 0.0
 ## 車身被壓得往下沉多少（公尺；放一朵毒蕈上去試的那一下）
 var cart_dip: float = 0.0
+## 車頭插進軟泥多少（0～1：往下沉 MUD_SINK、車頭往下栽 MUD_NOSE）
+var cart_mud: float = 0.0
 ## 掛繩放下來多少（0＝還吊在桅杆上、1＝鉤在車上）
 var _rope_k: float = 1.0
-var _rope_line: MeshInstance3D
+var _rope_segs: Array[MeshInstance3D] = []
 var _rope_hook: MeshInstance3D
 var _rope_top: Vector3
 
@@ -141,6 +165,29 @@ static func cart_spot(home: bool) -> Vector3:
 	return Vector3(CART_HOME_X, 0.16, TRACK_Z) if home else cart_on_deck(CART_X)
 
 
+## 車的中心走到 x 的地方時在哪、斜多少（[位置, 繞 z 軸的弧度]）：棧橋上照橋面；車頭過了棧橋的低頭就順著垂下來的斷軌往下
+## （一段兩頭斜度都接得上的曲線），整台車下到地面就在主軌上、平的
+static func cart_pose(x: float) -> Array:
+	if x >= DECK_END_X:
+		return [cart_on_deck(x), atan(DECK_SLOPE)]
+	if x <= GROUND_X:
+		return [Vector3(x, 0.16, TRACK_Z), 0.0]
+	var span: float = DECK_END_X - GROUND_X
+	var t: float = (x - GROUND_X) / span
+	var y0: float = 0.16
+	var y1: float = deck_y(DECK_END_X) + 0.06
+	var m1: float = DECK_SLOPE * span
+	# 三次 Hermite：地面那一頭斜度 0、棧橋那一頭跟橋面一樣斜
+	var y: float = (2.0 * t * t * t - 3.0 * t * t + 1.0) * y0 + (-2.0 * t * t * t + 3.0 * t * t) * y1 + (t * t * t - t * t) * m1
+	var dy: float = ((6.0 * t * t - 6.0 * t) * y0 + (-6.0 * t * t + 6.0 * t) * y1 + (3.0 * t * t - 2.0 * t) * m1) / span
+	return [Vector3(x, y, TRACK_Z), atan(dy)]
+
+
+## 車的中心要到 x 的地方，cart_slide 要是多少
+static func slide_to(x: float) -> float:
+	return CART_X - x
+
+
 func _ready() -> void:
 	name = "RailSite"
 	_wood = _mat(Color(0.44, 0.31, 0.2), 0.9)
@@ -159,17 +206,21 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if cart == null:
 		return
-	# 卡在坡上的車：煞車鬆了一半，輕輕前後晃
-	if cart_stuck:
-		_rock_t += delta
-		cart.position = cart_on_deck(CART_X - cart_slide + 0.035 * sin(_rock_t * 2.1)) - Vector3(0, cart_dip, 0)
-	elif cart.rotation.z != 0.0:
-		cart.position = cart_on_deck(CART_X - cart_slide)
-	# 掛繩跟著車走（放下來的那一下從桅杆上的繩結落到車上）
+	# 車照滑了多遠擺（卡在坡上的時候煞車鬆了一半，輕輕前後晃）；停回主軌之後就不動了
+	if not cart_parked:
+		var x: float = CART_X - cart_slide
+		if cart_stuck:
+			_rock_t += delta
+			x += 0.035 * sin(_rock_t * 2.1)
+		var pose: Array = cart_pose(x)
+		cart.position = (pose[0] as Vector3) - Vector3(0, cart_dip + MUD_SINK * cart_mud, 0)
+		cart.rotation.z = float(pose[1]) + MUD_NOSE * cart_mud
+	# 掛繩鉤在車尾的鐵環上、跟著車走（放下來的那一下從桅杆上的繩結落到車上，落的時候鬆、鉤住之後拉直一點）
 	if rope_down.visible:
-		var hook: Vector3 = (rope_knot.position - Vector3(0, 0.8, 0)).lerp(cart.position + Vector3(0.2, 1.05, 0), _rope_k)
-		_stretch(_rope_line, _rope_top, hook)
-		_rope_hook.position = hook - Vector3(0, 0.08, 0)
+		var ring: Vector3 = ring_point()
+		var hook: Vector3 = (rope_knot.position - Vector3(0, 0.8, 0)).lerp(ring + Vector3(0, 0.1, 0), _rope_k)
+		rope_arc(_rope_segs, _rope_top, hook, lerpf(0.16, 0.035, clampf(_rope_k, 0.0, 1.0)))
+		_rope_hook.global_transform = Transform3D(Basis.IDENTITY, hook - Vector3(0, 0.02, 0))
 	if cord.visible and cord_end.is_finite():
 		rope_arc(_cord_segs, lever_tip(), cord_end, 0.1)
 	cord_tail.visible = cord_coil.visible
@@ -380,6 +431,20 @@ func _build_cart() -> void:
 		if i > 0:
 			# 解開的扣子垂在車斗外面
 			_box(cart, "LooseStrap", Vector3(0.05, 0.3, 0.02), Vector3(sx, 0.66, 0.49), strap, Vector3(0.0, 0.0, 0.25 * sin(float(i) * 2.0)))
+	# 車尾（上坡那一頭）掛繩用的鐵環：立在車邊上、繞著車的長軸
+	var rope_ring := MeshInstance3D.new()
+	rope_ring.name = "RopeRing"
+	var ring_mesh := TorusMesh.new()
+	ring_mesh.inner_radius = 0.055
+	ring_mesh.outer_radius = 0.085
+	ring_mesh.rings = 12
+	ring_mesh.ring_segments = 6
+	ring_mesh.material = _iron
+	rope_ring.mesh = ring_mesh
+	rope_ring.position = RING_LOCAL
+	rope_ring.rotation = Vector3(0, 0, PI * 0.5)
+	cart.add_child(rope_ring)
+	_box(cart, "RingPlate", Vector3(0.05, 0.1, 0.16), RING_LOCAL - Vector3(0.0, 0.09, 0.0), _iron)
 	# 第五個扣子（最靠車頭）：金色的車扣，跟煞車的拉桿用一條皮帶接著
 	buckle = _box(cart, "Buckle", Vector3(0.1, 0.1, 0.05), Vector3(-0.6, 0.9, 0.24), _glow(Color(1.0, 0.8, 0.3), 1.2))
 	_beam(cart, "BrakeStrap", Vector3(-0.6, 0.9, 0.24), Vector3(-0.92, 0.85, 0.3), 0.018, strap)
@@ -432,9 +497,41 @@ func _build_cart() -> void:
 	cord.visible = false
 
 
+## 車尾那個掛繩的鐵環在哪（世界座標）
+func ring_point() -> Vector3:
+	return cart.global_transform * RING_LOCAL
+
+
 ## 拉桿頂在哪（世界座標：煞車繩綁在這裡）
 func lever_tip() -> Vector3:
 	return lever.global_transform * Vector3(0, 0.78, 0)
+
+
+## 接車失手：車翻出棧橋北邊的邊、滑進底下的泥灘，斜斜地陷在泥裡（sec＝0 直接擺好：讀檔）。之後 cart_parked（不再照 cart_slide 擺）
+func wreck_cart(sec: float) -> void:
+	cart_stuck = false
+	cart_parked = true
+	cart_mud = 0.0
+	buckle.visible = false
+	cord.visible = false
+	cord_coil.visible = false
+	rope_down.visible = false
+	lever.rotation.z = LEVER_LOOSE
+	var to_rot: Vector3 = WRECK_ROT
+	if sec <= 0.0:
+		cart.position = WRECK_SPOT
+		cart.rotation = to_rot
+		return
+	var from: Vector3 = cart.position
+	var from_rot: Vector3 = cart.rotation
+	var t: Tween = create_tween()
+	t.tween_method(func(k: float) -> void:
+		cart.position = from.lerp(WRECK_SPOT, k) + Vector3.UP * sin(k * PI) * 0.6
+		cart.rotation = from_rot.lerp(to_rot, k), 0.0, 1.0, sec).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+
+
+func is_wrecked() -> bool:
+	return cart_parked and cart.position.distance_to(WRECK_SPOT) < 0.5
 
 
 ## 車扣被打開：扣子往上彈開、不見；捲著的煞車繩鬆開，垂在斷口上面的繩頭 fly_sec 秒甩到 to（之後 cord_end 由 RailEvent 每一幀跟著阿展的手）
@@ -530,8 +627,19 @@ func _build_winch() -> void:
 	mast.add_child(rope_down)
 	# 放下來的那一段每一幀照車的位置拉（_process）
 	_rope_top = top - Vector3(0, 0.2, 0)
-	_rope_line = _cyl(rope_down, "Line", Vector2(0.025, 0.025), 1.0, Vector3.ZERO, _rope)
-	_rope_hook = _cyl(rope_down, "Hook", Vector2(0.05, 0.02), 0.18, Vector3.ZERO, _iron)
+	for i: int in ROPE_SEGS:
+		_rope_segs.append(_cyl(rope_down, "Line%d" % i, Vector2(0.025, 0.025), 1.0, Vector3.ZERO, _rope))
+	# 鉤子：一個彎起來的半圈鐵（鉤進車尾的鐵環）
+	_rope_hook = MeshInstance3D.new()
+	_rope_hook.name = "Hook"
+	var hook := TorusMesh.new()
+	hook.inner_radius = 0.06
+	hook.outer_radius = 0.085
+	hook.rings = 10
+	hook.ring_segments = 5
+	hook.material = _iron
+	_rope_hook.mesh = hook
+	rope_down.add_child(_rope_hook)
 
 
 ## 搖把轉到 phase（弧度；跟模型的 crank 動作同一圈：0＝握把離搖的人最遠，再往上、往他那邊、往下）
@@ -541,25 +649,39 @@ func set_crank(phase: float) -> void:
 
 ## 棧橋北邊有裂紋的枯木：根部一圈發橘光的裂縫；倒下去（topple）搭在棧橋上、變成能踩上去的斜坡
 func _build_dead_tree() -> void:
-	dead_tree = Node3D.new()
-	dead_tree.name = "DeadTree"
-	dead_tree.position = DEAD_TREE
-	add_child(dead_tree)
-	# 樹幹跟路邊的倒木同一套（粗細起伏、樹皮紋、斷口的年輪），顏色調成枯掉的灰白；立起來（木頭的長軸轉成往上，細的那一頭在上面）
-	var bark: StandardMaterial3D = _mat(DEAD_BARK, 0.95)
-	var trunk := MeshInstance3D.new()
-	trunk.name = "Trunk"
-	trunk.mesh = SlopeClutter.log_mesh(91, DEAD_TREE_HEIGHT, 0.25, 9, 8)
+	# 樹幹跟路邊的倒木同一套（粗細起伏、樹皮紋、斷口的年輪），顏色調成枯掉的灰白；立起來（木頭的長軸轉成往上，細的那一頭在上面）。
+	# 底下 STUMP_HEIGHT 是另外一截樹樁：倒下去的時候從裂紋那裡斷開，樹樁留在原地（頂上是參差的斷口與年輪）
 	var trunk_mat: ShaderMaterial = SlopeClutter.log_material(0.25)
 	trunk_mat.set_shader_parameter("bark", DEAD_BARK)
 	trunk_mat.set_shader_parameter("bark_dark", DEAD_BARK * 0.45)
+	var stump := MeshInstance3D.new()
+	stump.name = "Stump"
+	stump.mesh = SlopeClutter.log_mesh(93, STUMP_HEIGHT, 0.3, 9, 2)
+	stump.material_override = trunk_mat
+	stump.position = DEAD_TREE + Vector3(0, STUMP_HEIGHT * 0.5, 0)
+	stump.rotation.z = PI * 0.5
+	add_child(stump)
+	dead_tree = Node3D.new()
+	dead_tree.name = "DeadTree"
+	dead_tree.position = DEAD_TREE + Vector3(0, STUMP_HEIGHT, 0)
+	add_child(dead_tree)
+	var length: float = DEAD_TREE_HEIGHT - STUMP_HEIGHT
+	var bark: StandardMaterial3D = _mat(DEAD_BARK, 0.95)
+	var trunk := MeshInstance3D.new()
+	trunk.name = "Trunk"
+	trunk.mesh = SlopeClutter.log_mesh(91, length, 0.25, 9, 8)
 	trunk.material_override = trunk_mat
-	trunk.position = Vector3(0, DEAD_TREE_HEIGHT * 0.5, 0)
+	trunk.position = Vector3(0, length * 0.5, 0)
 	trunk.rotation.z = PI * 0.5
 	dead_tree.add_child(trunk)
-	_beam(dead_tree, "Branch", Vector3(0, 2.6, 0), Vector3(0.9, 3.4, 0.2), 0.06, bark)
-	_beam(dead_tree, "Branch", Vector3(0, 3.3, 0), Vector3(-0.7, 4.0, -0.3), 0.05, bark)
-	_beam(dead_tree, "Branch", Vector3(0, 1.9, 0), Vector3(-0.5, 2.4, 0.5), 0.05, bark)
+	# 樹枝：一節一節變細（根部粗、梢細），斷掉的枝頭參差
+	for spec: Array in [[2.15, Vector3(0.95, 0.85, 0.25), 0.075], [2.85, Vector3(-0.75, 0.75, -0.3), 0.065], [1.45, Vector3(-0.55, 0.55, 0.5), 0.06]]:
+		var root := Vector3(0, float(spec[0]), 0)
+		var reach: Vector3 = spec[1]
+		var r: float = float(spec[2])
+		var mid: Vector3 = root + reach * 0.55 + Vector3(0, 0.08, 0)
+		_cone(dead_tree, "Branch", root, mid, Vector2(r, r * 0.7), bark)
+		_cone(dead_tree, "Twig", mid, root + reach, Vector2(r * 0.7, r * 0.25), bark)
 	var crack := MeshInstance3D.new()
 	crack.name = "Crack"
 	var ring := TorusMesh.new()
@@ -567,7 +689,7 @@ func _build_dead_tree() -> void:
 	ring.outer_radius = 0.31
 	ring.material = _glow(Color(1.0, 0.55, 0.2), 2.2)
 	crack.mesh = ring
-	crack.position = Vector3(0, 0.38, 0)
+	crack.position = Vector3(0, -0.04, 0)
 	crack.rotation = Vector3(0.25, 0, 0.12)
 	dead_tree.add_child(crack)
 	tree_blocker = StaticBody3D.new()
@@ -591,10 +713,30 @@ func _build_dead_tree() -> void:
 	_box(shield_step, "Plate", Vector3(0.74, 0.05, 0.62), Vector3.ZERO, _mat(Color(0.5, 0.33, 0.24), 0.85, 0.4), Vector3(-atan(DECK_SLOPE) * 1.6, 0, 0))
 
 
-## 枯木倒下去多斜（繞 x 軸，往 +z 倒向棧橋）：樹幹剛好搭在橋面的邊上
+## 枯木倒下去多斜（繞 x 軸，往 +z 倒向棧橋）：從樹樁頂上斷開，樹幹剛好搭在橋面的邊上
 static func tree_fall_angle() -> float:
-	var run: float = absf(TRACK_Z - GAUGE * 0.5 - 0.2 - DEAD_TREE.z)
-	return PI * 0.5 - atan2(deck_y(DEAD_TREE.x), run)
+	return PI * 0.5 - atan2(deck_y(DEAD_TREE.x) - STUMP_HEIGHT, tree_run())
+
+
+## 樹樁到橋面北邊的邊有多遠（水平）
+static func tree_run() -> float:
+	return absf(TRACK_Z - GAUGE * 0.5 - 0.2 - DEAD_TREE.z)
+
+
+## 倒下去搭在棧橋上的樹幹：從樹樁頂往上 d 公尺的地方踩上去，腳在哪（樹幹頂面）
+static func log_step(d: float) -> Vector3:
+	var a: float = tree_fall_angle()
+	return DEAD_TREE + Vector3(0, STUMP_HEIGHT + d * cos(a) + 0.2, d * sin(a))
+
+
+## 從 a 到 b 一根一頭粗一頭細的木頭（radius.x 在 a、radius.y 在 b）
+static func _cone(on: Node3D, node_name: String, a: Vector3, b: Vector3, radius: Vector2, mat: Material) -> MeshInstance3D:
+	var mi: MeshInstance3D = _cyl(on, node_name, Vector2(radius.y, radius.x), a.distance_to(b), (a + b) * 0.5, mat)
+	(mi.mesh as CylinderMesh).radial_segments = 7
+	var dir: Vector3 = (b - a).normalized()
+	if absf(dir.dot(Vector3.UP)) < 0.999:
+		mi.basis = Basis(Quaternion(Vector3.UP, dir))
+	return mi
 
 
 ## 枯木倒下。animate＝false 直接擺好（讀檔）
@@ -640,6 +782,9 @@ func show_rope_free(free: bool, animate: bool = false) -> void:
 ## 車停回主軌上（救下來了）。animate＝false 直接擺好
 func park_cart() -> void:
 	cart_stuck = false
+	cart_parked = true
+	cart_slide = slide_to(CART_HOME_X)
+	cart_mud = 0.0
 	cart.position = cart_spot(true)
 	cart.rotation.z = 0.0
 	lever.rotation.z = LEVER_SET
@@ -669,6 +814,28 @@ func _build_mud() -> void:
 		puddle.scale = Vector3(1.0 + 0.45 * float(i % 2), 1.0, 1.0)
 		puddle.rotation.y = a * 1.7
 		add_child(puddle, true)
+	# 斷口底下那攤接得住車的軟泥：褐色、濕亮、表面一圈一圈的泡（坡底那一條：車順著斷軌滑下來，車頭插進這裡停住）
+	var soft := MeshInstance3D.new()
+	soft.name = "CatchMud"
+	soft.mesh = _blob_mesh(CATCH_RADIUS, 28, 5)
+	soft.material_override = _mat(Color(0.2, 0.13, 0.08), 0.08, 0.15)
+	soft.position = CATCH_MUD + Vector3(0, 0.025, 0)
+	soft.scale = Vector3(1.25, 1.0, 1.0)
+	add_child(soft)
+	var bubble: StandardMaterial3D = _glow(Color(0.42, 0.3, 0.16), 0.35)
+	for i: int in 6:
+		var a: float = float(i) * 2.4 + 0.5
+		var b := MeshInstance3D.new()
+		b.name = "Bubble"
+		var dome := SphereMesh.new()
+		dome.radius = 0.05 + 0.025 * float(i % 3)
+		dome.height = dome.radius
+		dome.radial_segments = 8
+		dome.rings = 3
+		dome.material = bubble
+		b.mesh = dome
+		b.position = CATCH_MUD + Vector3(cos(a) * 0.75 * CATCH_RADIUS * (0.5 + 0.1 * float(i)), 0.03, sin(a) * 0.55 * CATCH_RADIUS)
+		add_child(b, true)
 
 
 ## 貼地的一灘（從中心拉出去的扇形）：半徑照角度起伏，seed_value 換一個形狀
