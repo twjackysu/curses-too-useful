@@ -368,6 +368,12 @@ func test_noen_starts_alone_meets_sera_at_the_miasma_and_she_joins_with_her_mask
 	var walked: bool = false
 	var turned_away: bool = false
 	var ever_masked: bool = false
+	var peek_frames: int = 0
+	var peek_walking: int = 0
+	var peek_at: float = 0.0
+	var shocked: bool = false
+	assert_true(SeraBrain.HESITATE_IN_SEC > SeraBrain.HESITATE_STEP / SeraBrain.HESITATE_SPEED + Sera.PEEK_AFTER + float(Puppet.ACTION_TIME["peek"]),
+		"走到前面之後來得及探完頭再往回走")
 	for i: int in int(SeraBrain.HESITATE_CYCLE_SEC * 60.0) - 6:
 		await tree.physics_frame
 		var off: Vector3 = sera.global_position - home
@@ -376,7 +382,18 @@ func test_noen_starts_alone_meets_sera_at_the_miasma_and_she_joins_with_her_mask
 		walked = walked or sera.puppet().move_speed > 0.0
 		turned_away = turned_away or (-sera.global_basis.z).dot(to_mist) < -0.6
 		ever_masked = ever_masked or sera.masked
+		if sera.puppet().current_state() == "peek":
+			peek_frames += 1
+			shocked = shocked or sera.has_node("MangaMark_shock")
+			peek_at = maxf(peek_at, off.dot(to_mist))
+			if sera.puppet().move_speed > 0.0:
+				peek_walking += 1
 	assert_true(walked and nearest > SeraBrain.HESITATE_STEP - 0.2, "往瘴氣走了幾步（最近走到 %.2f m）" % nearest)
+	assert_true(peek_frames > int(float(Puppet.ACTION_TIME["peek"]) * 60.0) - 6, "走到最前面探頭、伸手又縮回來，整段播完（%d 幀）" % peek_frames)
+	assert_true(peek_at > SeraBrain.HESITATE_STEP - 0.15 and peek_walking == 0, "是站在最前面探頭（%.2f m），探的時候不走（%d 幀在走）" % [peek_at, peek_walking])
+	assert_true(shocked, "手縮回來的那一下頭上冒驚嚇的漫符")
+	assert_eq(sera.puppet().pose, Sera.HESITATE_POSE, "回到原位抱著弩站著")
+	assert_eq(sera.puppet().look_yaw, 0.0, "諾恩還很遠：不回頭")
 	assert_true(farthest < SeraBrain.HESITATE_STEP + 0.2, "還沒結伴不會跟過來，只在瘴氣前面來回（最遠離原位 %.2f m）" % farthest)
 	assert_true(turned_away, "轉身走回去")
 	assert_false(ever_masked, "走到最近也還不到要戴面具的地方")
@@ -384,6 +401,12 @@ func test_noen_starts_alone_meets_sera_at_the_miasma_and_she_joins_with_her_mask
 	assert_true((-sera.global_basis.z).dot(to_mist) > 0.8, "又回頭看著瘴氣")
 	assert_eq(sera.vials_fired, 0)
 	assert_false(bool(_game().call("is_in_dialogue")), "離得遠不會開口")
+	# 走到十幾公尺：她還抱著弩對著瘴氣，頭轉過去偷看他（他在背後：轉到肩膀那邊）
+	player.global_position = CorruptForest.SERA_WAIT_POS + Vector3(2.0, 0.05, Sera.GLANCE_DIST - 2.0)
+	for i: int in 40:
+		await tree.physics_frame
+	assert_true(absf(sera.puppet().head_yaw()) > 0.8, "回頭看諾恩（頭轉了 %.2f）" % sera.puppet().head_yaw())
+	assert_false(hud.bark_keys().has("BARK_SERA_NOTICE"), "還沒出聲")
 	# 走近：她先出聲、轉過來
 	player.global_position = CorruptForest.SERA_WAIT_POS + Vector3(0.6, 0.05, Sera.NOTICE_DIST - 1.5)
 	for i: int in 40:
@@ -391,6 +414,7 @@ func test_noen_starts_alone_meets_sera_at_the_miasma_and_she_joins_with_her_mask
 	assert_true(hud.bark_keys().has("BARK_SERA_NOTICE"), "看到諾恩先出聲")
 	var to_noen: Vector3 = (player.global_position - sera.global_position).normalized()
 	assert_true((-sera.global_basis.z).dot(to_noen) > 0.8, "轉過來面向諾恩")
+	assert_true(sera.puppet().pose == "" and sera.puppet().look_yaw == 0.0, "轉過來之後不再抱著弩、頭轉回正面")
 	assert_false(bool(_game().call("is_in_dialogue")))
 	# 再近一點：開口
 	player.global_position = CorruptForest.SERA_WAIT_POS + Vector3(0.6, 0.05, 2.5)

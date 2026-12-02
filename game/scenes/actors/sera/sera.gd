@@ -42,6 +42,13 @@ const NOTICE_DIST: float = 7.0
 ## 猶豫時轉身的速度（比平常慢：看得出她轉過去、又回頭）；還沒轉到這個程度（面向與要走的方向的內積）先不邁步
 const HESITATE_TURN_SPEED: float = 5.0
 const HESITATE_FACING: float = 0.6
+## 猶豫時自己的動作（D-320）：走到最前面站定這麼久之後探頭、左手伸向瘴氣又縮回來按在胸口（Puppet "peek"，播完才往回走）；
+## 走回原位、轉回來看著瘴氣的時候抱著手弩站著（Puppet.pose "clutch"）。諾恩走到 GLANCE_DIST 以內（還沒到 NOTICE_DIST）她回頭看他
+const PEEK_AFTER: float = 0.15
+## 探頭的動作播到這個比例（手縮回來的那一下）頭上冒驚嚇的漫符，播完收掉（從背後也看得出她嚇了一跳）
+const PEEK_FLINCH_AT: float = 0.56
+const HESITATE_POSE: String = "clutch"
+const GLANCE_DIST: float = 14.0
 ## 腳步聲（比諾恩小聲：她在後面，聽得到但不搶）
 const STEP_DB: float = -18.0
 const RUN_STEP_DB: float = -15.0
@@ -114,6 +121,10 @@ var joined: bool = true
 var hesitate_at: Vector3 = Vector3.INF
 var _wait_home: Vector3 = Vector3.INF
 var _wait_t: float = 0.0
+## 猶豫時在最前面／原位站定了多久（走起來歸零）、這一輪探過頭了沒
+var _wait_still: float = 0.0
+var _peeked: bool = false
+var _shock: MangaMark
 var masked: bool = false
 ## 正在找面具還要幾秒（> 0＝停在原地、不跟不射）
 var fumble_left: float = 0.0
@@ -241,8 +252,9 @@ func _physics_process(delta: float) -> void:
 		global_position = target.global_position + Vector3.BACK.rotated(Vector3.UP, target.yaw) * CombatTuning.num("sera.follow_near", 4.5)
 		return
 	if not joined and dist >= NOTICE_DIST and hesitate_at.is_finite():
-		_hesitate(delta)
+		_hesitate(delta, to, dist)
 		return
+	_end_hesitate()
 	var locked: bool = Game.is_player_locked() or not joined
 	# 裝填、換一瓶的時候站著不動（動作是整個人的：走著播會在地上滑）
 	var speed: float = 0.0 if locked or is_handling() else brain.follow_speed(dist)
@@ -531,23 +543,64 @@ func _set_stoned(on: bool) -> void:
 
 
 ## 還沒結伴、諾恩還沒走近：在原位與瘴氣之間來回（現在想站哪由 SeraBrain.hesitate_goal 決定）。
-## 先轉過去再邁步；站著的時候看著瘴氣。
-func _hesitate(delta: float) -> void:
+## 先轉過去再邁步；站著的時候看著瘴氣。走到最前面探頭、伸手又縮回來（peek 播完才往回走），回到原位抱著弩站著；
+## 諾恩走到 GLANCE_DIST 以內她回頭看他（頭轉過去，身體還對著瘴氣）。
+func _hesitate(delta: float, to_target: Vector3, target_dist: float) -> void:
 	if not _wait_home.is_finite():
 		_wait_home = global_position
 	_wait_t += delta
 	var toward: Vector3 = hesitate_at - _wait_home
 	toward.y = 0.0
 	toward = toward.normalized()
-	var step: Vector3 = _wait_home + toward * SeraBrain.hesitate_goal(_wait_t) - global_position
+	var goal: float = SeraBrain.hesitate_goal(_wait_t)
+	var step: Vector3 = _wait_home + toward * goal - global_position
 	step.y = 0.0
-	var moving: bool = step.length() > 0.08
+	var peeking: bool = _puppet.current_state() == "peek"
+	var moving: bool = step.length() > 0.08 and not peeking
 	var dir: Vector3 = step.normalized() if moving else toward
 	var speed: float = SeraBrain.HESITATE_SPEED if moving and (-global_basis.z).dot(dir) >= HESITATE_FACING else 0.0
 	velocity = Vector3(dir.x * speed, 0.0 if is_on_floor() else velocity.y - GRAVITY * delta, dir.z * speed)
 	move_and_slide()
 	_puppet.set_move_speed(speed)
 	rotation.y = lerp_angle(rotation.y, atan2(-dir.x, -dir.z), minf(delta * HESITATE_TURN_SPEED, 1.0))
+	var settled: bool = not moving and (-global_basis.z).dot(toward) > 0.95
+	_wait_still = _wait_still + delta if settled else 0.0
+	var at_front: bool = goal > 0.0
+	if not at_front:
+		_peeked = false
+	if at_front and settled and not _peeked and _wait_still >= PEEK_AFTER:
+		_peeked = true
+		_puppet.play_action("peek")
+	if peeking and _shock == null and _puppet.action_time >= float(Puppet.ACTION_TIME["peek"]) * PEEK_FLINCH_AT:
+		_shock = MangaMark.pop("shock", self, _puppet)
+	elif not peeking and _shock != null:
+		_drop_shock()
+	var want_pose: String = HESITATE_POSE if settled and not at_front else ""
+	if _puppet.pose != want_pose and (_puppet.pose == "" or _puppet.pose == HESITATE_POSE):
+		_puppet.pose = want_pose
+	# 回頭看諾恩：頭轉過去（最多 Puppet.LOOK_YAW_MAX，背對著他就是轉到肩膀那邊）
+	var glance: float = 0.0
+	if target_dist < GLANCE_DIST and not peeking and target_dist > 0.01:
+		var fwd := Vector3(-global_basis.z.x, 0.0, -global_basis.z.z).normalized()
+		var dir_to: Vector3 = to_target / target_dist
+		glance = atan2(fwd.cross(dir_to).y, fwd.dot(dir_to))
+	_puppet.look_yaw = glance
+
+
+## 不猶豫了（諾恩走近、結伴了）：抱著弩的樣子與回頭看收掉
+func _end_hesitate() -> void:
+	if _puppet.pose == HESITATE_POSE:
+		_puppet.pose = ""
+	if _shock != null:
+		_drop_shock()
+	if _wait_home.is_finite():
+		_puppet.look_yaw = 0.0
+
+
+func _drop_shock() -> void:
+	if is_instance_valid(_shock):
+		_shock.dismiss()
+	_shock = null
 
 
 ## 諾恩附近有沒有活著的敵人

@@ -15,7 +15,7 @@ extends Node3D
 ## 走路或跑步時，每隻腳落地的那一刻發一次（腳步聲照這個播）
 signal footfall
 
-const STATES: PackedStringArray = ["idle", "walk", "run", "dodge", "attack", "shoot", "reach", "give", "nod", "bow", "point", "chest", "shrug", "fist", "wave", "palm", "fumble", "reload", "swap", "lift_blade", "pull",
+const STATES: PackedStringArray = ["idle", "walk", "run", "dodge", "attack", "shoot", "reach", "give", "nod", "bow", "point", "chest", "shrug", "fist", "wave", "palm", "fumble", "reload", "swap", "peek", "lift_blade", "pull",
 	"roar", "gaze", "kneel", "flinch", "punch", "hammer", "collapse"]
 const WALK_MIN_SPEED: float = 0.3
 ## 這個速度以上用跑的動作。諾恩平常移動 3.4 m/s 是小跑：以前用「走路」的動作加速到 1.6 倍，腿還是跟不上，
@@ -35,6 +35,8 @@ const ACTION_TIME: Dictionary = {"dodge": 0.35, "attack": 0.55, "shoot": 0.9, "r
 	"fumble": 1.2,
 	# 席菈站著裝下一瓶（向她要過之後，冷卻的最後一段）與換一瓶（social_actions 的 reload、swap；Sera.RELOAD_*）
 	"reload": 1.6, "swap": 0.8,
+	# 席菈還沒結伴、在瘴氣前面探頭、伸手又縮回來（social_actions 的 peek；Sera._hesitate）
+	"peek": 1.6,
 	# 諾恩從詛咒寶箱拿起裂刃、舉起來看（social_actions 的 lift_blade；ForestExplore.CHEST_*）
 	"lift_blade": 2.2,
 	# 左手抓住垂下來的繩往下拉（斷軌的阿展拉煞車繩；social_actions 的 pull）
@@ -64,7 +66,7 @@ const DRINK_UP_KEYS: Array[Vector2] = [Vector2(0, 0), Vector2(0.45, 0), Vector2(
 const DRINK_SIP_KEYS: Array[Vector2] = [Vector2(0, 0), Vector2(0.6, 0), Vector2(0.7, 1), Vector2(0.8, 1), Vector2(0.88, 0), Vector2(1, 0)]
 const DRINK_TILT: Vector2 = Vector2(0.2, 0.85)
 ## 站著不動的時候可以換成的樣子（模型的循環動作；程式人偶只會坐）
-const POSES: PackedStringArray = ["", "sit", "sit_hunch", "sit_drink", "sit_laugh", "laugh", "slump", "down_back", "down_front", "sit_ground", "brew", "brace", "crank"]
+const POSES: PackedStringArray = ["", "sit", "sit_hunch", "sit_drink", "sit_laugh", "laugh", "slump", "down_back", "down_front", "sit_ground", "brew", "brace", "crank", "clutch"]
 ## 「釋放」的姿勢播多久。它不是 action：疊在站姿／走路／出手上面，不佔出手與閃避（放完同一幀照樣能出手）
 const RELEASE_POSE_TIME: float = 0.36
 ## 模型的手骨頭在手腕：手上的掛點往指尖移這麼多（掌心）
@@ -628,7 +630,7 @@ func _pose(speed_t: float) -> void:
 			_pose_attack(action_time / float(ACTION_TIME["attack"]))
 		"shoot":
 			_pose_shoot(action_time / float(ACTION_TIME["shoot"]))
-		"reach", "give", "point", "wave", "chest", "shrug", "fist", "reload", "swap", "lift_blade":
+		"reach", "give", "point", "wave", "chest", "shrug", "fist", "reload", "swap", "lift_blade", "peek":
 			_pose_reach(action_time / float(ACTION_TIME[action]), action in ["give", "shrug", "reload", "swap"])
 		"pull":
 			_pose_pull(action_time / float(ACTION_TIME["pull"]))

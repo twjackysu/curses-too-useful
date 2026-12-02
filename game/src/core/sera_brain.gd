@@ -11,9 +11,9 @@ enum State { READY, AIM }
 ## 走到最近的地方離瘴氣的邊還有半公尺以上（不到戴面具的距離：相遇的時候要看得到臉）。
 const HESITATE_STEP: float = 1.1
 const HESITATE_SPEED: float = 1.2
-## 一輪幾秒；前面這麼多秒是「往前走＋站在前面看」，剩下的是「走回去＋站在原位看」
-const HESITATE_CYCLE_SEC: float = 6.0
-const HESITATE_IN_SEC: float = 2.4
+## 一輪幾秒；前面這麼多秒是「往前走＋站在前面探頭（Sera 的 peek，1.6 秒）」，剩下的是「走回去＋抱著弩站在原位看」
+const HESITATE_CYCLE_SEC: float = 6.6
+const HESITATE_IN_SEC: float = 2.9
 ## 繞網（around）：繞到網的那一頭再往外多少倍的 clear（走到那裡回頭看就不會再穿過網）
 const WEB_DETOUR: float = 1.4
 

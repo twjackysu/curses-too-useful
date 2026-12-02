@@ -668,7 +668,7 @@ def social_actions(a):
     """人用的動作（怪物不做）：坐著（sit、sit_hunch 縮成一團、sit_drink）、笑（laugh）、累垮（slump）、倒在地上（down_back 仰躺、down_front 趴著）、坐在地上（sit_ground：撐起上身）、
     伸手摸（reach）、遞東西（give），
     對話的手勢（nod 點頭、bow 鞠躬、point 指、chest 左手按胸口、shrug 攤手、fist 握拳、wave 左手揮手、palm 攤開左手掌低頭看）、慌張地找面具（fumble）、
-    跪著裝填禁藥（brew）、站著裝下一瓶（reload）與換一瓶（swap）、從寶箱裡拿起劍舉起來看（lift_blade），
+    跪著裝填禁藥（brew）、站著裝下一瓶（reload）與換一瓶（swap）、在瘴氣前面探頭又縮回來（peek）與抱著弩站著（clutch）、從寶箱裡拿起劍舉起來看（lift_blade），
     扛東西（idle_carry、walk_carry、run_carry：左手扶著扛在左肩上的東西，腳照平常走）。
     角度的意思跟 standard_actions 一樣：arm_pose 的 hang 離垂直往外、swing 往前擺、elbow 手肘往前彎、twist 整條手臂繞垂直軸（正＝往左前帶）。"""
     bones = a.arm.data.bones
@@ -884,7 +884,7 @@ def social_actions(a):
         up = keys(t, [(0, 0), (0.5, 0), (0.66, 1), (0.86, 1), (1, 0)])
         pat = math.sin((t - 0.12) / 0.38 * math.tau * 2.0) * find if 0.12 <= t <= 0.5 else 0.0
         stand(f, spine=-9 * find, chest=-6 * find, head=-18 * find + 3 * up, head_z=4 * pat)
-        left = mix(mix((9, -3, 14, 0), (24, -10, 52 + 16 * pat, -12), find), (16, 80, 98, -40), up)
+        left = mix(mix((9, -3, 14, 0), (24, -10, 52 + 16 * pat, -12), find), (12, 46, 126, -42), up)
         a.arm_pose("Left", f, hang=left[0], swing=left[1], elbow=left[2], twist=left[3])
         right = mix((13, 12, 38, 0), (24, -6, 50 - 14 * pat, 8), find)
         a.arm_pose("Right", f, hang=right[0], swing=right[1], elbow=right[2], twist=right[3])
@@ -984,6 +984,33 @@ def social_actions(a):
         a.arm_pose("Right", f, hang=right[0], swing=right[1], elbow=right[2], twist=right[3] - 6 * flick)
         left = mix(left_rest, on_bow, touch)
         a.arm_pose("Left", f, hang=left[0], swing=left[1], elbow=left[2] + 6 * flick, twist=left[3] + 14 * flick)
+
+    # 席菈還沒結伴、一個人站在瘴氣前面（劇本節點 2：想進去又不敢；Sera._hesitate）。
+    # peek：走到最前面停下來探頭——上身往前傾、脖子伸出去，左手慢慢伸向瘴氣（0～0.45）→ 指尖碰到霧邊停一下 →
+    # 像被燙到一樣縮回來按在胸口、上身往後一縮（0.55～0.62）→ 按著停一下 → 放下。右手的弩一直收在胸前，縮回來時抱緊
+    reach_out = (10, 68, 16, 6)      # 左手：往前伸、快要打直
+    chest_at = (14, 22, 100, -54)    # 左手：按在胸口
+
+    def peek(f, t):
+        lean = keys(t, [(0, 0), (0.3, 1), (0.55, 1), (0.62, -0.45), (0.86, -0.3), (1, 0)])
+        reach = keys(t, [(0, 0), (0.12, 0), (0.45, 1), (0.55, 1), (0.62, 0), (1, 0)])
+        clutch = keys(t, [(0, 0), (0.55, 0), (0.62, 1), (0.86, 1), (1, 0)])
+        jolt = keys(t, [(0, 0), (0.55, 0), (0.6, 1), (0.72, 0.35), (1, 0)])
+        stand(f, spine=-10 * lean, chest=-6 * lean, head=12 * max(lean, 0.0) - 8 * clutch, head_z=-5 * clutch)
+        # 縮回來的那一下整個人往後一跳（從背後也看得出嚇一跳）
+        a.move("Hips", f, (0, -0.07 * jolt, -0.012 + 0.025 * jolt))
+        left = mix(mix(left_rest, reach_out, reach), chest_at, clutch)
+        a.arm_pose("Left", f, hang=left[0], swing=left[1], elbow=left[2], twist=left[3])
+        right = mix(right_rest, held, 0.35 + 0.65 * clutch)
+        a.arm_pose("Right", f, hang=right[0], swing=right[1], elbow=right[2], twist=right[3])
+
+    # clutch（Puppet.pose）：走回原位之後抱著手弩站著——兩手把弩抱在胸前、駝一點背、低著頭，呼吸時一起一伏；
+    # 回頭看諾恩是遊戲裡疊上去的（Puppet.look_yaw）
+    def clutch_pose(f, t):
+        b = math.sin(t * math.tau)
+        stand(f, spine=-6 + 0.8 * b, chest=-5 + 1.2 * b, head=-10 - 1.0 * b)
+        a.arm_pose("Right", f, hang=11, swing=25 + 1.5 * b, elbow=72, twist=30)
+        a.arm_pose("Left", f, hang=10, swing=28 + 1.5 * b, elbow=80, twist=-40)
 
     # 從寶箱裡拿起一把劍、舉起來端詳（諾恩打開詛咒寶箱拿到【不祥的裂刃】；ForestExplore 的特寫鏡頭在舉著的那一段）：
     # 0～0.2 彎腰、右手往前下方伸進箱子（手在腳前 0.5 m、離地約 0.55 m）→ 停一下抓住 → 0.32～0.55 站起來、把劍往上帶，
@@ -1104,6 +1131,8 @@ def social_actions(a):
     a.action("brew", 48, brew, step=2)
     a.action("reload", 38, reload, step=1)
     a.action("swap", 19, swap, step=1)
+    a.action("peek", 39, peek, step=1)
+    a.action("clutch", 72, clutch_pose, step=4)
     a.action("lift_blade", 53, lift_blade, step=1)
     a.action("down_back", 96, down_back, step=8)
     a.action("down_front", 96, down_front, step=8)
