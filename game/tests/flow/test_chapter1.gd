@@ -1863,8 +1863,10 @@ func test_campfire_rest_tells_seras_past_and_unlocks_the_double_brew() -> void:
 	for i: int in 3:
 		await tree.physics_frame
 	assert_true(player.is_seated() and sera.is_seated(), "講完還坐著（玩家沒動）")
+	assert_true(sera.holstered and sera.crossbow().get_parent() == sera.puppet().joint("hips"), "坐著的時候手弩掛在腰上（不拿在手上）")
 	player.stand_up()
 	assert_false(sera.is_seated(), "諾恩站起來，席菈也起來")
+	assert_true(not sera.holstered and sera.crossbow().get_parent() == sera.puppet().hand("R"), "站起來手弩回到右手")
 	assert_eq(player.puppet().pose, "", "站起來了")
 	assert_true(hud.checklist_lines()[2].begins_with(tr("HUD_LIST_DONE").get_slice(" ", 0)), "清單上營火那一項完成：%s" % hud.checklist_lines()[2])
 	assert_eq(sera.ask_source, ForestExplore.DUO_SOURCE, "向她要的煙霧彈換成連攜的")

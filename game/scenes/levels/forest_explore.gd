@@ -210,9 +210,11 @@ func _ready() -> void:
 	# 連拍用（scripts/burst.sh，配 `--explore --at=x,z`）：`--burst-on=wolf|treant|mold` 那一種敵人第一次擺前兆的那一刻開始拍
 	# （加 `-run`＝第一次開始追人、`-kneel`＝第一次跪下、`-hit`＝第一次挨打、`-down`＝第一次有一隻倒下，例：`wolf-run`、`treant-hit`）；
 	# `--burst-on=chest` 進場 1.2 秒後打開詛咒寶箱、`--burst-on=camp` 在營火休息（第一次會開始對話）、
-	# `--burst-on=fruit` 吃最近的那一叢野果、`--burst-on=web` 諾恩被放到最近的那一張網上（撞破），從那一刻開始拍
+	# `--burst-on=fruit` 吃最近的那一叢野果、`--burst-on=web` 諾恩被放到最近的那一張網上（撞破），從那一刻開始拍；
+	# `--burst-on=sera-web` 席菈被放到最近那一張網的另一頭（她走過來要繞過網的一頭；陷阱林 `--at=0.5,-25` 從諾恩背後看得到網）；
+	# `--burst-on=field` 席菈每一瓶都射敵人堆，負面領域冒出來的那一刻開始拍（站到敵人旁邊：狼徑 `--at=23.5,-38.5`）
 	_burst_on = str(Game.level_args().get("burst-on", ""))
-	if _burst_on in ["chest", "camp", "fruit", "web"]:
+	if _burst_on in ["chest", "camp", "fruit", "web", "sera-web"]:
 		get_tree().create_timer(1.2).timeout.connect(_burst_demo)
 	Game.dialogue_ended.connect(_on_dialogue_ended)
 	Game.session.stage_changed.connect(_on_stage_changed)
@@ -231,6 +233,12 @@ func _burst_demo() -> void:
 			var web: WebTrap = _nearest(webs) as WebTrap
 			var side: float = signf(web.global_basis.x.dot(player.global_position - web.global_position))
 			player.global_position = web.global_position + web.global_basis.x * 0.3 * (side if side != 0.0 else 1.0) + Vector3.UP * 0.05
+		"sera-web":
+			# 諾恩不動（`--at` 選一個看得到網的地方），席菈放到網的另一頭 4.5 m
+			var net: WebTrap = _nearest(webs) as WebTrap
+			var n: Vector3 = Vector3(net.global_basis.x.x, 0.0, net.global_basis.x.z).normalized()
+			var side: float = signf(n.dot(player.global_position - net.global_position))
+			sera.global_position = net.global_position - n * 4.5 * (side if side != 0.0 else 1.0)
 
 
 func _nearest(nodes: Array) -> Node3D:
@@ -362,7 +370,7 @@ func _tick_sera(st: GameState, open: bool) -> void:
 	if open:
 		sera.ask_extra = SERA_VIALS[1]
 		# 往敵陣射負面領域（D-320）：探索開放之後她自己射的每兩瓶有一瓶改射敵人堆
-		sera.field_every = int(CombatTuning.num("sera.field_every", 2))
+		sera.field_every = 1 if _burst_on == "field" else int(CombatTuning.num("sera.field_every", 2))
 	if bool(st.get_flag(FLAG_DUO, false)):
 		sera.ask_source = DUO_SOURCE
 
@@ -374,6 +382,8 @@ func _on_sera_fired(vial: SeraVial) -> void:
 
 ## 第一次往敵人堆射負面領域：她喊一句（給牠們的；你踩進去反而好）
 func _on_sera_field(_field: SeraField) -> void:
+	if _burst_on == "field":
+		App.burst_start_in(1)
 	if Game.session.state.grant_once("ch1.sera_field_bark"):
 		hud.show_bark(sera, "BARK_SERA_FIELD", 3.4, Sera.NAME_KEY)
 

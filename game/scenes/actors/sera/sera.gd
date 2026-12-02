@@ -177,6 +177,8 @@ var _swap_quiet: float = 0.0
 var _talk_step: int = 0
 ## 坐著的時候腳下在哪（Vector3.INF＝沒坐；sit_at）
 var _seat: Vector3 = Vector3.INF
+## 坐下去之前手弩是不是收著（站起來照這個放回去）
+var _holster_before_sit: bool = false
 var target: PlayerController
 var vials_fired: int = 0
 var last_vial: SeraVial
@@ -451,8 +453,11 @@ func talk_to(point: Vector3) -> void:
 
 
 ## 坐到 spot、面向 face_yaw（營火旁的另一根圓木；關卡在畫面暗下去的時候叫）。坐著不跟、不射、不轉身，
-## 關卡叫 stand_up() 才起來（諾恩站起來的時候）
+## 關卡叫 stand_up() 才起來（諾恩站起來的時候）。坐著的時候手弩掛回右腰（以前坐著還拿在手上），站起來照原本的拿法
 func sit_at(spot: Vector3, face_yaw: float) -> void:
+	if not is_seated():
+		_holster_before_sit = holstered
+	holstered = true
 	_seat = spot
 	global_position = spot
 	velocity = Vector3.ZERO
@@ -468,6 +473,7 @@ func stand_up() -> void:
 	_seat = Vector3.INF
 	_puppet.set_pose("", PlayerController.SIT_STAND_BLEND)
 	remove_meta(TalkCamera.DROP_META)
+	holstered = _holster_before_sit
 
 
 func is_seated() -> bool:
