@@ -164,6 +164,7 @@ const RING_ON_STALL: Vector3 = TownScenery.MERCHANT_STALL + Vector3(0.1, 0.97, -
 const RING_SHOW_SCALE: float = 2.2
 const PHARMACIST_KEY: String = "SPK_PHARMACIST"
 const APPRENTICE_KEY: String = "SPK_APPRENTICE"
+const APPRENTICE_DOLL_SCALE: float = 0.84
 ## 從公會大門出來站的地方；朝東（yaw −90°：0＝朝 −Z）
 const ENTRANCE: Vector3 = Vector3(-6.0, 0.05, -3.4)
 const ENTRANCE_YAW_DEG: float = -90.0
@@ -433,6 +434,9 @@ func _spawn_cast() -> void:
 	apprentice = Npc.create("Apprentice", "town_apprentice", APPRENTICE_POS, 20.0)
 	apprentice.doll_colors(Color(0.72, 0.62, 0.44), Color(0.45, 0.3, 0.2))
 	add_child(apprentice)
+	# 小學徒是個矮個子（Tripo 佇列的描述：short、small and slim）：程式人偶縮小一點（模型產出來照 gen_art.sh 的 --height）
+	if apprentice.puppet != null and not apprentice.puppet.uses_model():
+		apprentice.puppet.scale = Vector3.ONE * APPRENTICE_DOLL_SCALE
 	uncle = Npc.create("WarehouseUncle", "town_warehouse_uncle", UNCLE_POS, 180.0)
 	uncle.doll_colors(Color(0.36, 0.48, 0.32), Color(0.42, 0.3, 0.2))
 	add_child(uncle)
@@ -635,9 +639,10 @@ func _build_morning_props() -> void:
 	ruler = MeshInstance3D.new()
 	ruler.name = "Ruler"
 	var rb := BoxMesh.new()
-	rb.size = Vector3(0.04, RULER_LEN, 0.008)
+	# 寬一點、亮黃色：在玩的鏡頭裡要看得出是一把尺（以前 4 cm 寬的淺木色貼在諾恩的臉旁邊看不出來）
+	rb.size = Vector3(0.06, RULER_LEN, 0.01)
 	var wood := StandardMaterial3D.new()
-	wood.albedo_color = Color(0.86, 0.72, 0.46)
+	wood.albedo_color = Color(0.98, 0.8, 0.28)
 	rb.material = wood
 	ruler.mesh = rb
 	var ink := StandardMaterial3D.new()
@@ -645,10 +650,10 @@ func _build_morning_props() -> void:
 	for i: int in 8:
 		var tick := MeshInstance3D.new()
 		var tb := BoxMesh.new()
-		tb.size = Vector3(0.022 if i % 2 == 0 else 0.012, 0.005, 0.01)
+		tb.size = Vector3(0.03 if i % 2 == 0 else 0.016, 0.007, 0.014)
 		tb.material = ink
 		tick.mesh = tb
-		tick.position = Vector3(-0.009 if i % 2 == 0 else -0.014, -RULER_LEN * 0.4 + RULER_LEN * 0.8 * float(i) / 7.0, 0)
+		tick.position = Vector3(-0.015 if i % 2 == 0 else -0.022, -RULER_LEN * 0.4 + RULER_LEN * 0.8 * float(i) / 7.0, 0)
 		ruler.add_child(tick)
 	ruler.top_level = true
 	ruler.visible = false
