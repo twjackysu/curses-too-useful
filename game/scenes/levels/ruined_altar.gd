@@ -214,10 +214,12 @@ func _ready() -> void:
 		# 第一次走進光環的那幾行字當成看過了（不然會蓋在要拍的東西上）
 		Game.session.state.grant_once("ch1.aura_seen")
 		Game.session.state.grant_once("ch1.aura_mask_bark")
-		golem.phases.roar_sec = 0.4
-		golem.phases.rage_sec = 0.5
-		if _demo in ["block", "miss"]:
-			golem.phases.gaze_sec = 1.2
+		# `--real-time`：吼、狂暴、凝視照真的長度（拍「從玩家的鏡頭看整段吼」用；要等比較久）
+		if not Game.level_args().has("real-time"):
+			golem.phases.roar_sec = 0.4
+			golem.phases.rage_sec = 0.5
+			if _demo in ["block", "miss"]:
+				golem.phases.gaze_sec = 1.2
 	QualityPreset.apply_tree(self, Settings.quality as QualityPreset.Level)
 
 

@@ -1143,9 +1143,10 @@ def monster_actions(a):
         shake = math.sin(t * math.tau * 14) * up * (1.0 if 0.26 < t < 0.84 else 0.0)
         base(f, crouch=0.6 * gather + 0.35 * up, spine=-14 * gather + 18 * up, chest=-10 * gather + 16 * up + 2 * shake,
              head=-16 * gather + 30 * up + 2 * shake, spread=6 * up)
+        # 張開的那一段手肘幾乎打直、往兩邊上方撐成一個 V（以前手肘彎 50°、往前擺 28°，從玩家的鏡頭看兩隻前臂擋在臉前面）
         for side in ("Left", "Right"):
-            a.arm_pose(side, f, hang=20 + 10 * gather + 85 * up + 3 * shake, swing=40 * gather + 28 * up,
-                       elbow=20 + 70 * gather + 30 * up)
+            a.arm_pose(side, f, hang=20 + 10 * gather + 102 * up + 3 * shake, swing=40 * gather + 10 * up,
+                       elbow=20 + 70 * gather - 8 * up)
 
     def gaze(f, t):
         # 石化凝視的前兆：兩腳張開蹲低、上身往前探、頭抬著盯住前面，兩手往兩邊後面撐開；越撐越抖
