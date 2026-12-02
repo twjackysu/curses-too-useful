@@ -32,6 +32,24 @@ func test_levels_toggle_effects() -> void:
 	QualityPreset.apply_environment(null, QualityPreset.Level.HIGH)  # 不應當機
 
 
+func test_low_fog_uses_the_scene_color_when_given() -> void:
+	var night: Environment = _env()
+	night.volumetric_fog_albedo = Color(0.8, 0.85, 1.0)
+	QualityPreset.apply_environment(night, QualityPreset.Level.LOW)
+	assert_true(night.fog_light_color.v < 0.2, "夜景：照反照率算的暗霧")
+	var day: Environment = _env()
+	day.volumetric_fog_albedo = Color(0.8, 0.85, 1.0)
+	day.set_meta(QualityPreset.LOW_FOG_COLOR_META, Color(0.74, 0.79, 0.86))
+	QualityPreset.apply_environment(day, QualityPreset.Level.LOW)
+	assert_true(day.fog_light_color.is_equal_approx(Color(0.74, 0.79, 0.86)), "白天：用場景寫的亮霧")
+	var holder := Node3D.new()
+	var street: Environment = TownScenery.build(holder)._env
+	QualityPreset.apply_environment(street, QualityPreset.Level.LOW)
+	assert_true(street.fog_light_color.is_equal_approx(TownScenery.LOW_FOG_DAY), "賒帳街白天用自己的深度霧顏色")
+	assert_true(street.fog_light_color.v > 0.3, "不是夜景的暗霧")
+	holder.free()
+
+
 func test_reflection_probe_off_on_low() -> void:
 	var probe := ReflectionProbe.new()
 	QualityPreset.apply_probe(probe, QualityPreset.Level.LOW)

@@ -17,7 +17,12 @@ static func clamp_level(value: int) -> Level:
 	return clampi(value, Level.LOW, Level.HIGH) as Level
 
 
-## 套到一個 Environment。低畫質時用深度霧代替體積霧，顏色取場景體積霧的發光色＋反照率。
+## 場景可以在 Environment 上寫這個 meta（Color）：低畫質的深度霧用這個顏色。白天的場景（賒帳街）要寫——
+## 照下面「反照率 × 0.12＋發光」算的是夜景的暗霧，白天的街遠處會被染暗（體積霧在白天是被太陽照亮的亮霧）
+const LOW_FOG_COLOR_META: StringName = &"low_fog_color"
+
+
+## 套到一個 Environment。低畫質時用深度霧代替體積霧，顏色取場景體積霧的發光色＋反照率（場景寫了 LOW_FOG_COLOR_META 就用那個）。
 static func apply_environment(env: Environment, level: Level) -> void:
 	if env == null:
 		return
@@ -30,7 +35,10 @@ static func apply_environment(env: Environment, level: Level) -> void:
 	env.fog_enabled = low
 	if low:
 		env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-		env.fog_light_color = (env.volumetric_fog_albedo * 0.12 + env.volumetric_fog_emission * 2.0).clamp()
+		if env.has_meta(LOW_FOG_COLOR_META):
+			env.fog_light_color = env.get_meta(LOW_FOG_COLOR_META) as Color
+		else:
+			env.fog_light_color = (env.volumetric_fog_albedo * 0.12 + env.volumetric_fog_emission * 2.0).clamp()
 		env.fog_density = env.volumetric_fog_density * 1.2
 		env.fog_sky_affect = 0.6
 

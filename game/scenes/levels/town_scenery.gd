@@ -97,6 +97,10 @@ const DAY_SKY_SHARE: float = 0.45
 const DAY_AMBIENT: Color = Color(1.0, 0.9, 0.76)
 const DAY_AMBIENT_ENERGY: float = 0.55
 const DUSK_AMBIENT_ENERGY: float = 0.42
+## 低畫質的深度霧顏色（QualityPreset.LOW_FOG_COLOR_META）：量過——遠處那一段（往東門看的街）的亮度與色調跟中畫質的體積霧差不多
+## （照夜景的算法暗 15 左右、偏藍；用天邊的亮色又亮 20、整片發白）；傍晚是同樣亮度的暖色
+const LOW_FOG_DAY: Color = Color(0.42, 0.39, 0.38)
+const LOW_FOG_DUSK: Color = Color(0.4, 0.28, 0.22)
 const CELLAR_AMBIENT: Color = Color(0.5, 0.42, 0.36)
 const CELLAR_AMBIENT_ENERGY: float = 0.3
 ## 城牆（房子後面一圈）：內側在街的中線往南北各多遠、西邊到哪、多高
@@ -224,6 +228,8 @@ func _build_environment(level: Node3D) -> void:
 	env.volumetric_fog_emission = Color(0.0, 0.0, 0.0)
 	env.volumetric_fog_length = 64.0
 	env.volumetric_fog_sky_affect = 0.0
+	# 低畫質的深度霧：白天是被太陽照亮的薄霧（暖灰）、傍晚是暖的；不寫的話照夜景的算法整條街遠處偏暗
+	env.set_meta(QualityPreset.LOW_FOG_COLOR_META, LOW_FOG_DUSK if dusk else LOW_FOG_DAY)
 	env.glow_enabled = true
 	env.glow_intensity = 0.35
 	var we := WorldEnvironment.new()
