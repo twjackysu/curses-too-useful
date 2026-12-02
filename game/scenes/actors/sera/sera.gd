@@ -679,12 +679,22 @@ func _build_mask() -> void:
 	var head: Node3D = _puppet.joint("head")
 	if head == null:
 		return
-	_mask = Node3D.new()
+	_mask = gas_mask()
 	_mask.name = "GasMask"
 	_mask.position = MASK_OFFSET
 	_mask.scale = Vector3.ONE * 0.01
 	_mask.visible = false
 	head.add_child(_mask)
+
+
+## 劇情要她現在戴上／拿下面具（賒帳街：搶到小的那副、正好只套得上自己）。平常照瘴氣自己戴（_update_mask）
+func put_on_mask(on: bool) -> void:
+	_set_masked(on)
+
+
+## 一副防毒面具的模型（原點＝面罩的中心、−Z 朝前；這一副是戴在席菈臉上的大小）：賒帳街小學徒手上掛的兩副也用這個
+static func gas_mask() -> Node3D:
+	var root := Node3D.new()
 	var leather := StandardMaterial3D.new()
 	leather.albedo_color = Color(0.34, 0.22, 0.15)
 	leather.roughness = 0.9
@@ -704,7 +714,7 @@ func _build_mask() -> void:
 	dome.material = leather
 	muzzle.mesh = dome
 	muzzle.scale = Vector3(1.0, 0.82, 0.72)
-	_mask.add_child(muzzle)
+	root.add_child(muzzle)
 	for side: float in [-1.0, 1.0]:
 		var can := MeshInstance3D.new()
 		var cyl := CylinderMesh.new()
@@ -716,7 +726,7 @@ func _build_mask() -> void:
 		# 罐子的軸朝斜前方（臉頰的方向）
 		can.position = Vector3(0.062 * side, -0.012, -0.012)
 		can.rotation_degrees = Vector3(90.0, -38.0 * side, 0.0)
-		_mask.add_child(can)
+		root.add_child(can)
 		var lens := MeshInstance3D.new()
 		var disc := CylinderMesh.new()
 		disc.top_radius = 0.022
@@ -726,8 +736,9 @@ func _build_mask() -> void:
 		lens.mesh = disc
 		lens.position = Vector3(0.0, -0.022, 0.0)
 		can.add_child(lens)
-	for n: Node in _mask.find_children("*", "GeometryInstance3D", true, false):
+	for n: Node in root.find_children("*", "GeometryInstance3D", true, false):
 		(n as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return root
 
 
 ## 弩上裝著的那一瓶：一顆小圓瓶（顏色＝現在按鍵會要到的那一瓶，自己微微發光：暗的森林裡看得出顏色）。

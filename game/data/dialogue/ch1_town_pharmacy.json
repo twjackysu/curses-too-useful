@@ -6,7 +6,6 @@
       "speaker": "SPK_APPRENTICE",
       "text": "DLG_CH1_TOWN_PH_001",
       "emote": "sparkle",
-      "act": "point",
       "shot": "two",
       "next": "p01"
     },
@@ -41,8 +40,8 @@
     "p05": {
       "speaker": "SPK_PHARMACIST",
       "text": "DLG_CH1_TOWN_PH_006",
-      "act": "nod",
-      "next": "p06"
+      "next": "p06",
+      "look": "TOWN_CUPS"
     },
     "p06": {
       "speaker": "SPK_PHARMACIST",

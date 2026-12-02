@@ -203,6 +203,64 @@ func test_pharmacy_talk_records_the_ledger_and_opens_the_gate() -> void:
 	assert_eq(str(_game().get("last_level_request")), "corrupt_forest")
 
 
+func test_pharmacy_talk_acts_out_the_ruler_the_masks_and_the_cups() -> void:
+	_new_game_at_town()
+	var level: TownStreet = _load_level()
+	await _frames(1)
+	# 早上大家都在櫃檯靠街的這一邊（櫃檯在背後）：店主站在櫃檯前、席菈的凳子在櫃檯右前方
+	var counter_front: float = TownScenery.PHARMACY_COUNTER.z - 0.55
+	assert_true(level.pharmacist.global_position.z < counter_front, "店主站在櫃檯前")
+	assert_true(level.sera.global_position.z < counter_front, "席菈坐在櫃檯前面")
+	assert_eq(level.morning_cups.size(), TownStreet.CUP_COUNT, "櫃檯上五只保溫杯")
+	assert_false(level.morning_basket.visible, "籃子還在諾恩手上")
+	_player().global_position = TownScenery.PHARMACY_COUNTER + Vector3(-1.5, 0.05, -2.4)
+	await _until_dialogue(20)
+	var player: PlayerController = _player()
+	assert_true(player.global_position.distance_to(TownStreet.NOEN_AT_COUNTER) < 0.1, "諾恩站到櫃檯前")
+	assert_true(player.is_seated(), "講話時定在那裡")
+	assert_true(level.morning_basket.visible, "空籃擱上櫃檯")
+	assert_true(player.global_position.z < counter_front)
+	# 量鼻子：小學徒走過來、舉著尺
+	await _frames(int(TownStreet.RULER_UP_SEC * 60.0) + 10)
+	assert_true(level.ruler.visible, "尺")
+	assert_true(level.apprentice.global_position.distance_to(TownStreet.MEASURE_SPOT) < 0.3, "小學徒走到諾恩面前")
+	assert_true(level.ruler.global_position.y > 1.0, "尺舉到臉的高度")
+	var runner: DialogueRunner = _game().get("dialogue") as DialogueRunner
+	runner.advance()
+	assert_eq(runner.current_text(), TownStreet.PH_MASKS_LINE)
+	await _frames(2)
+	assert_false(level.ruler.visible, "收起尺")
+	assert_true(level.mask_big.visible and level.mask_small.visible, "兩手各一副面具")
+	assert_true(level.mask_big.scale.x > level.mask_small.scale.x, "一大一小")
+	runner.advance()
+	assert_eq(runner.current_text(), TownStreet.PH_GRAB_LINE)
+	await _frames(int(TownStreet.TOSS_SEC * 60.0) + 6)
+	assert_false(level.mask_small.visible, "小的被席菈搶走")
+	assert_true(level.sera.masked, "一戴就套在她自己臉上")
+	runner.advance()
+	runner.advance()
+	assert_eq(runner.current_text(), TownStreet.PH_BIG_LINE)
+	await _frames(int(TownStreet.TOSS_SEC * 60.0) + 6)
+	assert_false(level.mask_big.visible, "大的給了諾恩")
+	runner.advance()
+	assert_eq(runner.current_text(), TownStreet.PH_CUPS_LINE)
+	await _frames(int((TownStreet.CUP_HOP_EVERY * 4.0 + TownStreet.CUP_HOP_SEC) * 60.0) + 8)
+	for cup: Node3D in level.morning_cups:
+		assert_eq(cup.get_parent(), level.morning_basket, "%s 塞進籃子" % cup.name)
+	while runner.current_text() != TownStreet.PH_CUP_BOTTOM_LINE:
+		runner.advance()
+	await _frames(int(TownStreet.CUP_HOP_SEC * 60.0) + 4)
+	assert_not_null(level.cup_turned, "席菈拿起一只翻過來")
+	assert_true(absf(level.cup_turned.rotation.x) > 3.0, "杯底朝上")
+	_finish_dialogue(0)
+	await _frames(30)
+	assert_false(level.morning_basket.visible, "諾恩提走了籃子")
+	assert_false(level.sera.masked, "席菈拿下面具")
+	assert_false(player.is_seated(), "講完可以走了")
+	for cup: Node3D in level.morning_cups:
+		assert_eq(cup.get_parent(), level.morning_basket, "杯子都在籃子裡")
+
+
 func test_continue_after_the_basket_starts_on_the_street_without_sera() -> void:
 	_new_game_at_town()
 	var s: GameSession = _session()

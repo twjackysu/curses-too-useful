@@ -159,9 +159,42 @@ const ENTRANCE_YAW_DEG: float = -90.0
 ## 站到藥房櫃檯前這麼近就開始那段話
 const PHARMACY_TALK_DIST: float = 2.6
 const PHARMACIST_POS: Vector3 = TownScenery.PHARMACY_COUNTER + Vector3(-0.5, 0, 1.0)
+## 早上的藥房那段話：大家都在櫃檯靠街的這一邊（櫃檯與藥瓶在背後當背景）——店主站在櫃檯前收籃子、諾恩站到櫃檯前面、
+## 小學徒走過來拿尺量他的鼻子、舉起一大一小兩副面具、席菈搶到小的那副戴上（正好只套得上自己）、大的給諾恩；
+## 店主把櫃檯上的五只保溫杯一只一只塞進空籃；席菈翻一只看杯底；講完諾恩提著籃子
+const PHARMACIST_STREET: Vector3 = TownScenery.PHARMACY_COUNTER + Vector3(-1.05, 0, -1.3)
+const NOEN_AT_COUNTER: Vector3 = TownScenery.PHARMACY_COUNTER + Vector3(0.35, 0.05, -1.8)
+## 小學徒站在諾恩的右手邊量（兩人側對著街上的鏡頭，尺在兩人中間看得到；站在他面前的話尺被他的後腦勺擋住）
+const MEASURE_SPOT: Vector3 = TownScenery.PHARMACY_COUNTER + Vector3(0.98, 0, -1.65)
+const PH_MEASURE_LINE: String = "DLG_CH1_TOWN_PH_001"
+const PH_MASKS_LINE: String = "DLG_CH1_TOWN_PH_002"
+const PH_GRAB_LINE: String = "DLG_CH1_TOWN_PH_003"
+const PH_BIG_LINE: String = "DLG_CH1_TOWN_PH_005"
+const PH_CUPS_LINE: String = "DLG_CH1_TOWN_PH_006"
+const PH_CUP_BOTTOM_LINE: String = "DLG_CH1_TOWN_PH_011"
+const PH_ASK_LINE: String = "DLG_CH1_TOWN_PH_013"
+## 空籃擱在櫃檯靠街的這一頭；五只杯在籃子裡的位置（籃子的座標）
+const MORNING_BASKET: Vector3 = TownScenery.PHARMACY_COUNTER + Vector3(-0.3, 0.92, -0.28)
+const CUP_SLOTS: Array[Vector3] = [Vector3(-0.13, 0.04, -0.07), Vector3(0.0, 0.04, -0.07), Vector3(0.13, 0.04, -0.07), Vector3(-0.065, 0.04, 0.08), Vector3(0.065, 0.04, 0.08)]
+const MORNING_CUPS_CAMERA: Vector3 = TownScenery.PHARMACY_COUNTER + Vector3(-0.55, 1.8, -3.5)
+## 量完鼻子、遞完面具，小學徒退到店主的另一邊（不擋在諾恩與席菈中間）
+const APPRENTICE_AFTER: Vector3 = TownScenery.PHARMACY_COUNTER + Vector3(-2.6, 0, -1.2)
+const CUP_HOP_EVERY: float = 0.3
+const CUP_HOP_SEC: float = 0.32
+## 尺多長；兩副面具多大（1＝戴在席菈臉上的那副）；面具飛過去要多久
+const RULER_LEN: float = 0.42
+## 那一句開始之後多久舉起尺（他走到諾恩旁邊）
+const RULER_UP_SEC: float = 1.2
+## 諾恩的鼻尖離腳下多高（尺的另一頭對著這裡）
+const NOSE_HEIGHT: float = 1.56
+## 席菈坐著翻過來看杯底：杯子拿在離腳下多高
+const TURNED_CUP_HEIGHT: float = 0.82
+const MASK_BIG: float = 1.45
+const MASK_SMALL: float = 1.0
+const TOSS_SEC: float = 0.4
 const APPRENTICE_POS: Vector3 = TownScenery.PHARMACY_COUNTER + Vector3(-1.9, 0, -0.9)
 ## 席菈：藥房門邊的凳子上（蹲著修面具的扣帶）
-const SERA_SPOT: Vector3 = TownScenery.PHARMACY_COUNTER + Vector3(2.4, 0, -0.4)
+const SERA_SPOT: Vector3 = TownScenery.SERA_STOOL
 const SERA_FACING_DEG: float = 25.0
 ## 籃子還沒送到就走到東門：被叫住、拉回來
 const GATE_STOP_X: float = TownScenery.GATE_X - 1.2
@@ -214,6 +247,15 @@ var card: ChapterCard
 var azhan: Npc
 var core: GolemCore
 var cup_lids: Array[MeshInstance3D] = []
+## 早上藥房那段話用的東西：櫃檯上的空籃與五只保溫杯、小學徒的尺、兩副面具（_held：拿在誰的手上〔手的掛點〕）
+var morning_basket: Node3D
+var morning_cups: Array[Node3D] = []
+var ruler: MeshInstance3D
+var mask_big: Node3D
+var mask_small: Node3D
+var _held: Dictionary[Node3D, Node3D] = {}
+var cup_turned: Node3D
+var _cup_tweens: Dictionary[Node3D, Tween] = {}
 var cups_focus: Node3D
 var cup_light: OmniLight3D
 var basket: Node3D
@@ -285,6 +327,9 @@ func _ready() -> void:
 	Game.dialogue_started.connect(func(r: DialogueRunner) -> void:
 		if r.dialogue_id == SERA_LIST_DIALOGUE:
 			r.line_shown.connect(_on_list_line)
+		elif r.dialogue_id == PHARMACY_DIALOGUE:
+			r.line_shown.connect(_on_pharmacy_line)
+			_on_pharmacy_line("", r.current_text())
 		elif r.dialogue_id == RETURN_DIALOGUE:
 			# 第一句在 dialogue_started 之前就發過了：自己補叫一次
 			r.line_shown.connect(_on_return_line)
@@ -352,7 +397,8 @@ func _flag(key: String) -> bool:
 
 
 func _spawn_cast() -> void:
-	pharmacist = Npc.create("Pharmacist", "town_pharmacist", PHARMACIST_POS, 0.0)
+	var morning: bool = not is_return() and not _flag(FLAG_BASKET)
+	pharmacist = Npc.create("Pharmacist", "town_pharmacist", PHARMACIST_STREET if morning else PHARMACIST_POS, -20.0 if morning else 0.0)
 	pharmacist.doll_colors(Color(0.42, 0.58, 0.44), Color(0.85, 0.8, 0.68))
 	add_child(pharmacist)
 	apprentice = Npc.create("Apprentice", "town_apprentice", APPRENTICE_POS, 20.0)
@@ -400,6 +446,8 @@ func _spawn_cast() -> void:
 		sera.rotation.y = deg_to_rad(SERA_FACING_DEG)
 		add_child(sera)
 		_seat_sera(true)
+	if morning:
+		_build_morning_props()
 	talk_camera = TalkCamera.new()
 	talk_camera.name = "TalkCamera"
 	add_child(talk_camera)
@@ -428,7 +476,9 @@ func _physics_process(delta: float) -> void:
 	match stage():
 		STAGE_BASKET:
 			if _player.global_position.distance_to(TownScenery.PHARMACY_COUNTER + Vector3(0, 0.05, -1.2)) < PHARMACY_TALK_DIST:
-				_talk(PHARMACY_DIALOGUE, ["SPK_NOEN", PHARMACIST_KEY, APPRENTICE_KEY, Sera.NAME_KEY])
+				if not Game.is_in_dialogue():
+					_begin_pharmacy()
+					_talk(PHARMACY_DIALOGUE, ["SPK_NOEN", PHARMACIST_KEY, APPRENTICE_KEY, Sera.NAME_KEY, CUPS_KEY])
 			elif _player.global_position.x > GATE_STOP_X:
 				# 籃子還沒送：走到東門被叫住
 				_player.global_position.x = GATE_STOP_X
@@ -449,10 +499,7 @@ func _physics_process(delta: float) -> void:
 
 ## 櫃檯上的五只保溫杯：杯身＋杯蓋（CupLid1～5；交蕈那段話裡一個接一個亮）
 func _build_cups() -> void:
-	var body := StandardMaterial3D.new()
-	body.albedo_color = Color(0.62, 0.56, 0.5)
-	body.metallic = 0.3
-	body.roughness = 0.5
+	var body: StandardMaterial3D = _cup_metal()
 	for i: int in CUP_COUNT:
 		# 櫃檯面高 0.92；擺在靠街的那一排（後面一排是原本的藥瓶）
 		cup_lids.append(_add_cup("%d" % (i + 1), TownScenery.PHARMACY_COUNTER + Vector3(-0.7 + 0.35 * float(i), 0.92, -0.42), body, _flag(FLAG_DELIVERED)))
@@ -473,20 +520,30 @@ func _build_cups() -> void:
 	add_child(cup_light)
 
 
-## 一只保溫杯：杯身（Cup<名字>）＋杯蓋（CupLid<名字>，回傳的是杯蓋）。at＝杯底
+## 一只保溫杯：Cup<名字>（at＝杯底）底下有杯身（Body）＋杯蓋（Lid，回傳的是杯蓋）
 func _add_cup(cup_name: String, at: Vector3, body: StandardMaterial3D, lit: bool) -> MeshInstance3D:
+	var root: Node3D = _thermos(body, lit)
+	root.name = "Cup" + cup_name
+	root.position = at
+	add_child(root)
+	return root.get_node("Lid") as MeshInstance3D
+
+
+## 保溫杯的模型（原點＝杯底）：杯身＋杯蓋（lit＝杯蓋亮著夜光毒蕈的青綠）
+static func _thermos(body: StandardMaterial3D, lit: bool) -> Node3D:
+	var root := Node3D.new()
 	var cup := MeshInstance3D.new()
-	cup.name = "Cup" + cup_name
+	cup.name = "Body"
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = 0.07
 	cyl.bottom_radius = 0.06
 	cyl.height = 0.2
 	cyl.material = body
 	cup.mesh = cyl
-	cup.position = at + Vector3(0, 0.1, 0)
-	add_child(cup)
+	cup.position = Vector3(0, 0.1, 0)
+	root.add_child(cup)
 	var lid := MeshInstance3D.new()
-	lid.name = "CupLid" + cup_name
+	lid.name = "Lid"
 	var top := CylinderMesh.new()
 	top.top_radius = 0.05
 	top.bottom_radius = 0.075
@@ -498,9 +555,17 @@ func _add_cup(cup_name: String, at: Vector3, body: StandardMaterial3D, lit: bool
 	glow.emission_energy_multiplier = CUP_LIT if lit else 0.0
 	top.material = glow
 	lid.mesh = top
-	lid.position = at + Vector3(0, 0.225, 0)
-	add_child(lid)
-	return lid
+	lid.position = Vector3(0, 0.225, 0)
+	root.add_child(lid)
+	return root
+
+
+static func _cup_metal() -> StandardMaterial3D:
+	var body := StandardMaterial3D.new()
+	body.albedo_color = Color(0.62, 0.56, 0.5)
+	body.metallic = 0.3
+	body.roughness = 0.5
+	return body
 
 
 ## 回程櫃檯上的那面盾：盾面朝上平放（綁帶在下面）。補過借據的當熱敷盤——上面溫著一只杯（WarmCup）；帶回來的是諾恩推到阿展面前的
@@ -509,11 +574,266 @@ func _lay_shield(with_cup: bool) -> void:
 	shield.rotation_degrees = Vector3(-90.0, 18.0, 0.0)
 	shield.visible = true
 	if with_cup and get_node_or_null("CupWarm") == null:
-		var body := StandardMaterial3D.new()
-		body.albedo_color = Color(0.62, 0.56, 0.5)
-		body.metallic = 0.3
-		body.roughness = 0.5
-		_add_cup("Warm", SHIELD_ON_COUNTER + Vector3(0.05, 0.03, 0.05), body, false)
+		_add_cup("Warm", SHIELD_ON_COUNTER + Vector3(0.05, 0.03, 0.05), _cup_metal(), false)
+
+
+## 早上：櫃檯上靠街那一排五只保溫杯、空籃（諾恩站到櫃檯前才擱上來）、小學徒的尺與兩副面具（拿出來才看得到）
+func _build_morning_props() -> void:
+	var body: StandardMaterial3D = _cup_metal()
+	for i: int in CUP_COUNT:
+		var cup: Node3D = _thermos(body, false)
+		cup.name = "MorningCup%d" % (i + 1)
+		cup.position = TownScenery.PHARMACY_COUNTER + Vector3(-1.4 + 0.2 * float(i), 0.92, -0.4)
+		add_child(cup)
+		morning_cups.append(cup)
+	morning_basket = Node3D.new()
+	morning_basket.name = "EmptyBasket"
+	morning_basket.position = MORNING_BASKET
+	morning_basket.rotation_degrees.y = 8.0
+	var crate: Node3D = PropModels.instance(BASKET_MODEL)
+	if crate != null:
+		crate.scale = Vector3.ONE * BASKET_SCALE
+		morning_basket.add_child(crate)
+	morning_basket.visible = false
+	add_child(morning_basket)
+	# 塞杯子那一句大家一起看籃子：鏡頭站在街上、從籃子的斜前方看店主與籃子（櫃檯在背後）
+	cups_focus = Node3D.new()
+	cups_focus.name = "CupsFocus"
+	cups_focus.position = Vector3(MORNING_BASKET.x, 0, MORNING_BASKET.z)
+	cups_focus.set_meta(TalkCamera.HEIGHT_META, 1.1)
+	cups_focus.set_meta(TalkCamera.SPOT_META, MORNING_CUPS_CAMERA)
+	add_child(cups_focus)
+	ruler = MeshInstance3D.new()
+	ruler.name = "Ruler"
+	var rb := BoxMesh.new()
+	rb.size = Vector3(0.04, RULER_LEN, 0.008)
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color(0.86, 0.72, 0.46)
+	rb.material = wood
+	ruler.mesh = rb
+	var ink := StandardMaterial3D.new()
+	ink.albedo_color = Color(0.12, 0.1, 0.08)
+	for i: int in 8:
+		var tick := MeshInstance3D.new()
+		var tb := BoxMesh.new()
+		tb.size = Vector3(0.022 if i % 2 == 0 else 0.012, 0.005, 0.01)
+		tb.material = ink
+		tick.mesh = tb
+		tick.position = Vector3(-0.009 if i % 2 == 0 else -0.014, -RULER_LEN * 0.4 + RULER_LEN * 0.8 * float(i) / 7.0, 0)
+		ruler.add_child(tick)
+	ruler.top_level = true
+	ruler.visible = false
+	add_child(ruler)
+	mask_big = Sera.gas_mask()
+	mask_big.name = "MaskBig"
+	mask_small = Sera.gas_mask()
+	mask_small.name = "MaskSmall"
+	for m: Node3D in [mask_big, mask_small]:
+		m.top_level = true
+		m.visible = false
+		add_child(m)
+
+
+## 諾恩站到櫃檯前（站定、看著要過來量鼻子的小學徒）、把空籃擱上櫃檯
+func _begin_pharmacy() -> void:
+	if morning_basket == null:
+		return
+	_player.stand_at(NOEN_AT_COUNTER, atan2(-(MEASURE_SPOT.x - NOEN_AT_COUNTER.x), -(MEASURE_SPOT.z - NOEN_AT_COUNTER.z)))
+	# 玩家的鏡頭轉到街上、朝著櫃檯（對話的鏡位留在玩家鏡頭的那一側：從西邊走過來的話會落到櫃檯後面、隔著杯子與藥瓶）
+	_player.yaw = PI
+	_player.snap_camera()
+	morning_basket.visible = true
+	morning_basket.scale = Vector3.ONE * 0.6
+	morning_basket.create_tween().tween_property(morning_basket, "scale", Vector3.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _on_pharmacy_line(_speaker: String, text_key: String) -> void:
+	if morning_basket == null:
+		return
+	match text_key:
+		PH_MEASURE_LINE:
+			# 小學徒跑過來、舉著尺對著諾恩的鼻子
+			# 從店主與諾恩背後（櫃檯前那一條）繞到他右手邊
+			var path: Array[Vector3] = [TownScenery.PHARMACY_COUNTER + Vector3(-0.2, 0, -0.75), MEASURE_SPOT]
+			apprentice.walk_path(path, 2.6)
+			_hold(ruler, apprentice, "R")
+			get_tree().create_timer(RULER_UP_SEC).timeout.connect(_aim_ruler)
+		PH_MASKS_LINE:
+			# 收起尺、兩手各舉一副面具（右手大的、左手小的）
+			_held.erase(ruler)
+			ruler.visible = false
+			_hold(mask_big, apprentice, "R", MASK_BIG)
+			_hold(mask_small, apprentice, "L", MASK_SMALL)
+			if apprentice.puppet != null:
+				apprentice.puppet.hold_action("give", 1.1)
+		PH_GRAB_LINE:
+			# 席菈伸手搶答：小的那副飛到她那裡——一戴就剛好套在自己臉上
+			_toss(mask_small, sera, _sera_masks_up)
+			if apprentice.puppet != null:
+				apprentice.puppet.release_hold()
+		PH_BIG_LINE:
+			# 大的那副給諾恩
+			_toss(mask_big, _player, Callable())
+			apprentice.walk_to(APPRENTICE_AFTER, 1.6)
+		PH_CUPS_LINE:
+			_cups_into_basket()
+		PH_CUP_BOTTOM_LINE:
+			_turn_cup(true)
+		PH_ASK_LINE:
+			_turn_cup(false)
+
+
+func _aim_ruler() -> void:
+	if ruler.visible and _held.has(ruler) and apprentice.puppet != null:
+		apprentice.face(_player.global_position)
+		apprentice.puppet.hold_action("reach", 0.55)
+
+
+func _sera_masks_up() -> void:
+	if sera != null and is_instance_valid(sera):
+		sera.put_on_mask(true)
+
+
+## 拿在某個人手上（每一幀跟著那隻手；面具垂在手下面、尺往上豎著）
+func _hold(prop: Node3D, who: Npc, side: String, size: float = 1.0) -> void:
+	if who.puppet == null:
+		return
+	var hand: Node3D = who.puppet.hand(side)
+	if hand == null:
+		return
+	_held[prop] = hand
+	prop.scale = Vector3.ONE * size
+	prop.visible = true
+
+
+## 丟過去：從現在的地方畫一道弧飛到那個人的胸口，到了就不見（收進手裡／戴上），再叫 done
+func _toss(prop: Node3D, to: Node3D, done: Callable) -> void:
+	_held.erase(prop)
+	if to == null or not is_instance_valid(to) or not prop.visible:
+		prop.visible = false
+		if done.is_valid():
+			done.call()
+		return
+	var from: Vector3 = prop.global_position
+	var size: float = prop.scale.x
+	# 接的人可能在飛的路上不見了（席菈先走了、關卡換掉）：弱參照，不見了就停在最後的位置
+	var target: WeakRef = weakref(to)
+	var end: Vector3 = to.global_position
+	var t: Tween = prop.create_tween()
+	t.tween_method(func(k: float) -> void:
+		var n: Node3D = target.get_ref() as Node3D
+		if n != null and n.is_inside_tree():
+			end = n.global_position
+		prop.global_position = from.lerp(end + Vector3(0, 1.15, 0), k) + Vector3.UP * sin(k * PI) * 0.35
+		prop.scale = Vector3.ONE * lerpf(size, size * 0.6, k), 0.0, 1.0, TOSS_SEC)
+	t.tween_callback(prop.hide)
+	if done.is_valid():
+		t.tween_callback(done)
+
+
+func _process(_delta: float) -> void:
+	for prop: Node3D in _held:
+		var hand: Node3D = _held[prop]
+		if not is_instance_valid(hand) or not prop.visible:
+			continue
+		var at: Vector3 = hand.global_position
+		var look: Vector3 = _player.global_position - at
+		look.y = 0.0
+		var yaw: float = atan2(look.x, look.z) if look.length() > 0.05 else 0.0
+		if prop == ruler:
+			# 從手上伸到諾恩的鼻尖（尺的長邊沿著 Y：轉成指向鼻子）
+			var nose: Vector3 = _player.global_position + Vector3(0, NOSE_HEIGHT, 0)
+			var dir: Vector3 = (nose - at).normalized() if nose.distance_to(at) > 0.05 else Vector3.UP
+			var side: Vector3 = dir.cross(Vector3.UP).normalized() if absf(dir.y) < 0.95 else Vector3.RIGHT
+			var b := Basis(side, dir, side.cross(dir))
+			var reach: float = minf(nose.distance_to(at), RULER_LEN)
+			prop.global_transform = Transform3D(b, at + dir * (reach - RULER_LEN * 0.5))
+		else:
+			# 掛在手下面、面罩朝諾恩（模型 −Z 朝前）
+			prop.global_transform = Transform3D(Basis(Vector3.UP, yaw + PI).scaled(prop.scale), at + Vector3(0, -0.1, 0))
+
+
+## 店主把櫃檯上的五只保溫杯一只一只塞進空籃（她伸手、杯子跳進籃子、收進籃子裡跟著籃子走）
+func _cups_into_basket() -> void:
+	pharmacist.face(morning_basket.global_position)
+	pharmacist.gesture("give")
+	for i: int in morning_cups.size():
+		var cup: Node3D = morning_cups[i]
+		if cup.get_parent() == morning_basket:
+			continue
+		var from: Vector3 = cup.global_position
+		var slot: Vector3 = morning_basket.global_transform * CUP_SLOTS[i % CUP_SLOTS.size()]
+		var t: Tween = cup.create_tween()
+		_cup_tweens[cup] = t
+		t.tween_interval(CUP_HOP_EVERY * float(i))
+		t.tween_method(func(k: float) -> void:
+			cup.global_position = from.lerp(slot, k) + Vector3.UP * sin(k * PI) * 0.28, 0.0, 1.0, CUP_HOP_SEC)
+		t.tween_callback(_cup_in_basket.bind(cup, i, true))
+
+
+func _cup_in_basket(cup: Node3D, i: int, clink: bool = false) -> void:
+	if not is_instance_valid(cup):
+		return
+	# 還在跳的那一下不要了（對話按得快：還沒跳完就要拿起來看杯底、或整段講完）
+	var hop: Tween = _cup_tweens.get(cup) as Tween
+	if hop != null and hop.is_valid() and hop.is_running() and not clink:
+		hop.kill()
+	_cup_tweens.erase(cup)
+	if cup.get_parent() != morning_basket:
+		cup.reparent(morning_basket, false)
+	cup.position = CUP_SLOTS[i % CUP_SLOTS.size()]
+	cup.rotation = Vector3.ZERO
+	if clink:
+		Sfx.play_at(self, "glass_clink", cup.global_position, -14.0)
+
+
+## 席菈拿一只起來翻過來看杯底（on）／放回籃子（off）
+func _turn_cup(on: bool) -> void:
+	if morning_cups.is_empty() or sera == null or not is_instance_valid(sera):
+		return
+	var i: int = morning_cups.size() - 1
+	var cup: Node3D = morning_cups[i]
+	if on:
+		_cup_in_basket(cup, i)
+		cup.reparent(self, true)
+		cup_turned = cup
+		var face: Vector3 = -sera.global_basis.z
+		# 坐著時胸口前面（再高就擋到臉）
+		var at: Vector3 = sera.global_position + Vector3(face.x, 0, face.z).normalized() * 0.4 + Vector3(0, TURNED_CUP_HEIGHT, 0)
+		var t: Tween = cup.create_tween().set_parallel(true)
+		t.tween_property(cup, "global_position", at, CUP_HOP_SEC).set_trans(Tween.TRANS_SINE)
+		t.tween_property(cup, "rotation:x", PI, CUP_HOP_SEC)
+	elif cup_turned != null:
+		cup_turned = null
+		var slot: Vector3 = morning_basket.global_transform * CUP_SLOTS[i % CUP_SLOTS.size()]
+		var t: Tween = cup.create_tween().set_parallel(true)
+		t.tween_property(cup, "global_position", slot, CUP_HOP_SEC)
+		t.tween_property(cup, "rotation:x", 0.0, CUP_HOP_SEC)
+		t.chain().tween_callback(_cup_in_basket.bind(cup, i, true))
+
+
+## 講完：杯子都在籃子裡、諾恩提起籃子（籃子飛到他手上收起來）、席菈拿下面具、小學徒回原位，諾恩可以走了
+func _end_pharmacy() -> void:
+	if morning_basket == null:
+		return
+	for i: int in morning_cups.size():
+		_cup_in_basket(morning_cups[i], i)
+	cup_turned = null
+	for m: Node3D in [ruler, mask_big, mask_small]:
+		_held.erase(m)
+		m.visible = false
+	if apprentice.puppet != null:
+		apprentice.puppet.release_hold()
+	apprentice.walk_to(APPRENTICE_AFTER, 1.6)
+	if sera != null and is_instance_valid(sera):
+		sera.put_on_mask(false)
+	var from: Vector3 = morning_basket.global_position
+	var t: Tween = morning_basket.create_tween()
+	t.tween_method(func(k: float) -> void:
+		morning_basket.global_position = from.lerp(_player.global_position + Vector3(0, 0.9, 0), k)
+		morning_basket.scale = Vector3.ONE * lerpf(1.0, 0.3, k), 0.0, 1.0, 0.35)
+	t.tween_callback(morning_basket.hide)
+	_player.stand_up()
 
 
 ## 櫃檯上那一籃夜光毒蕈：籃子（模型不在就只有蕈）＋一叢縮小的夜光毒蕈。還沒開口＝不在櫃檯上；交出去了＝空籃
@@ -1009,6 +1329,8 @@ func talk_merchant() -> bool:
 func _on_dialogue_ended(dialogue_id: String) -> void:
 	var g := Gear.new(Game.session.state)
 	match dialogue_id:
+		PHARMACY_DIALOGUE:
+			_end_pharmacy()
 		RETURN_DIALOGUE:
 			# 紙還在畫面上（整段跳過）就收起來
 			_close_note(slip_note, 0.4)

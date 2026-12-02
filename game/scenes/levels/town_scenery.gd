@@ -47,6 +47,9 @@ const YARD: Rect2 = Rect2(1.0, 9.0, 13.5, 8.5)
 const GUILD_DOOR: Vector3 = Vector3(-6.0, 0, -STREET_HALF)
 ## 藥房門口的櫃檯（店主與小學徒站在後面）
 const PHARMACY_COUNTER: Vector3 = Vector3(5.5, 0, 3.3)
+## 席菈早上坐的凳子：櫃檯右前方、靠街的這一邊（藥房那段話大家都站在櫃檯前，櫃檯在背後；以前凳子在櫃檯的東頭，
+## 鏡頭從諾恩背後看她會隔著整排藥瓶）
+const SERA_STOOL: Vector3 = PHARMACY_COUNTER + Vector3(2.3, 0, -1.2)
 ## 街上的佈告欄（北側牆邊）
 const BOARD_POS: Vector3 = Vector3(9.0, 0, -4.2)
 ## 麵攤（北側）與地下室的木門
@@ -439,7 +442,7 @@ func _build_pharmacy() -> void:
 		_prop(["quaternius/Potion_1", "quaternius/Potion_2", "quaternius/Potion_4", "quaternius/SmallBottles_1", "quaternius/Potion_2"][i], c + Vector3(-1.1 + 0.55 * float(i), 0.92, -0.15 + 0.12 * float(i % 2)), 20.0 * float(i))
 	_prop("quaternius/Shelf_Small_Bottles", Vector3(c.x - 3.2, 0, z_wall - 0.35), 180.0)
 	_prop("quaternius/Shelf_Small_Bottles", Vector3(c.x + 3.2, 0, z_wall - 0.35), 180.0)
-	_prop("quaternius/Stool", Vector3(c.x + 2.4, 0, c.z - 0.4), 30.0)
+	_prop("quaternius/Stool", SERA_STOOL, 30.0)
 	_prop("quaternius/Bucket_Wooden_1", Vector3(c.x - 2.5, 0, c.z - 0.6), 0.0)
 	_lamp_on_wall(Vector3(c.x - 4.2, 2.6, z_wall - 0.02), 180.0)
 	# 藥房的招牌：一塊掛在牆上的木板（畫一個綠色的十字瓶）
