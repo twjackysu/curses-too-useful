@@ -3,7 +3,7 @@ extends EnemyActor
 ## 瘴氣狼（docs/story/chapter-1.md 時段 B）：跑得快，到面前壓低身體、撲上來咬一口。
 ## 咬到除了傷害還上一層流血（data/status/statuses.json 的 wolf_bite）——對諾恩是出手加速。
 ## 外型：Tripo 的四足模型（scripts/gen_props.sh 用 tools/blender/tripo_quadruped.py 轉好，帶骨架與一段原地走路 walk）；
-## 跑的時候把走路播快；蹲低要撲、騰空、被砍、失衡趴下、倒地的腿與脖子是 WolfPose 疊上去的（D-303），整隻壓低、騰起來、
+## 慢慢走（等出手、退開）播走路，追人、走回家用跑的（WolfPose 的 gallop，D-319）；蹲低要撲、騰空、被砍、失衡趴下、倒地的腿與脖子是 WolfPose 疊上去的（D-303），整隻壓低、騰起來、
 ## 側躺還是程式擺整個身體。檔案不在就用程式拼的替身（只有整個身體會動）。
 
 const MODEL: String = "tripo/enemy_miasma_wolf"
@@ -19,6 +19,15 @@ const WALK_ANIM: String = "walk"
 
 ## 姿勢的權重往目標跟上去多快（每秒）
 const POSE_EASE: float = 14.0
+## 速度在這兩個數之間從走換成跑（公尺／秒；追人 4.6、走回家 5.75、等出手往後退 2.3）
+const GALLOP_FROM: float = 2.6
+const GALLOP_FULL: float = 3.6
+## 跑一個步幅多遠（公尺）：追人的速度約每秒 2.6 步
+const GALLOP_STRIDE: float = 1.8
+## 被砍的那一甩看起來多久（秒）：狀態機的後仰只有 0.22 秒（打斷的時間照舊），頭甩上去之後慢慢回來
+const HURT_LOOK_SEC: float = 0.45
+## 被砍的那一甩整隻往旁邊歪多少（弧度）
+const HURT_ROLL: float = 0.16
 ## 倒地：腿軟掉要多久
 const DEAD_POSE_SEC: float = 0.3
 
@@ -26,10 +35,37 @@ var _lunge_dir: Vector3 = Vector3.ZERO
 var _look: Node3D
 var _anim: AnimationPlayer
 var _pose: WolfPose
+## 被砍的那一甩還剩多久、往哪邊歪（+1／−1）
+var _hurt_left: float = 0.0
+var _hurt_side: float = 1.0
 
 
 func tuning_id() -> String:
 	return "miasma_wolf"
+
+
+func _ready() -> void:
+	super._ready()
+	brain.flinched.connect(_on_wolf_flinched)
+
+
+func _on_wolf_flinched(_interrupted: bool) -> void:
+	_hurt_left = HURT_LOOK_SEC
+	# 往被打的反方向歪（打的人在右邊就往左倒）
+	_hurt_side = 1.0 if _push_dir.dot(_body.global_basis.x) >= 0.0 else -1.0
+
+
+## 被砍的那一甩：0.25 的時間甩到頂、之後慢慢放回來（0～1）
+func hurt_look() -> float:
+	if _hurt_left <= 0.0:
+		return 0.0
+	var k: float = 1.0 - _hurt_left / HURT_LOOK_SEC
+	return k / 0.25 if k < 0.25 else 1.0 - smoothstep(0.25, 1.0, k)
+
+
+## 跑的權重（0＝走、1＝跑）
+func gallop_weight() -> float:
+	return float(_pose.weights.get("gallop", 0.0)) if _pose != null else 0.0
 
 
 func _head_height() -> float:
@@ -80,9 +116,9 @@ func pose() -> WolfPose:
 	return _pose
 
 
-## 有沒有在播走路的動作（測試用；沒有模型時是 false）
-func is_trotting() -> bool:
-	return _anim != null and _anim.is_playing() and _anim.speed_scale > 0.0
+## 走路那一段播幾倍速（測試用；跑的時候停住、沒有模型時是 0）
+func walk_speed_scale() -> float:
+	return _anim.speed_scale if _anim != null and _anim.is_playing() else 0.0
 
 
 func notice_sfx() -> String:
@@ -110,13 +146,19 @@ func _on_strike_tick(_delta: float) -> Vector3:
 	return _lunge_dir * CombatTuning.num("miasma_wolf.lunge_speed", 9.0)
 
 
-## 跑＝走路播快；前兆＝前半身壓低；撲＝整隻騰起來；跪（失衡）＝趴在地上。
+## 慢走＝播走路、跑＝WolfPose 的步幅循環（整隻一高一低）；前兆＝前半身壓低；撲＝整隻騰起來；跪（失衡）＝趴在地上。
 func _update_look() -> void:
 	if _look == null:
 		return
+	var dt: float = get_physics_process_delta_time()
 	var speed: float = Vector2(velocity.x, velocity.z).length()
+	var moving: bool = brain.is_moving() and speed > 0.2
+	var run: float = smoothstep(GALLOP_FROM, GALLOP_FULL, speed) if moving else 0.0
+	if _pose == null:
+		run = 0.0
 	if _anim != null:
-		_anim.speed_scale = speed / WALK_CLIP_SPEED if brain.is_moving() and speed > 0.2 else 0.0
+		_anim.speed_scale = speed / WALK_CLIP_SPEED * (1.0 - run) if moving else 0.0
+	_hurt_left = maxf(_hurt_left - dt, 0.0)
 	var crouch: float = brain.telegraph_progress()
 	# 繞 X 軸轉正的角度是前半身抬起來（模型面向 −Z）
 	var pitch: float = -0.25 * crouch
@@ -127,25 +169,32 @@ func _update_look() -> void:
 	elif brain.state == EnemyBrain.State.STAGGERED:
 		pitch = 0.0
 		lift = -0.3
+	if _pose != null:
+		_pose.gallop_phase = fposmod(_pose.gallop_phase + speed * dt / GALLOP_STRIDE, 1.0) if moving else _pose.gallop_phase
+		var g: float = float(_pose.weights.get("gallop", 0.0))
+		var bob: Vector2 = WolfPose.gallop_body(_pose.gallop_phase) * g
+		lift += bob.x
+		pitch += bob.y
+	var hurt: float = hurt_look()
 	_look.rotation.x = lerp_angle(_look.rotation.x, pitch, 0.3)
+	_look.rotation.z = lerp_angle(_look.rotation.z, HURT_ROLL * hurt * _hurt_side, 0.4)
 	_look.position.y = lerpf(_look.position.y, lift, 0.3)
 	if not health.is_dead():
 		_set_glow(lerpf(1.0, GLOW_WINDUP, crouch))
 	if _pose != null:
-		var want: Dictionary = {"crouch": crouch, "leap": 0.0, "hurt": 0.0, "lie": 0.0}
+		var want: Dictionary = {"crouch": crouch, "leap": 0.0, "hurt": hurt, "lie": 0.0, "gallop": run}
 		match brain.state:
 			EnemyBrain.State.STRIKE:
 				want["leap"] = 1.0
 			EnemyBrain.State.RECOVER:
 				# 落地之後腿慢慢收回來
 				want["leap"] = clampf(1.0 - brain.time_in_state / 0.25, 0.0, 1.0)
-			EnemyBrain.State.FLINCH:
-				want["hurt"] = sin(clampf(brain.time_in_state / maxf(brain.flinch_sec, 0.01), 0.0, 1.0) * PI)
 			EnemyBrain.State.STAGGERED:
 				want["lie"] = 1.0
-		var k: float = clampf(POSE_EASE * get_physics_process_delta_time(), 0.0, 1.0)
+		var k: float = clampf(POSE_EASE * dt, 0.0, 1.0)
 		for key: String in want:
-			_pose.weights[key] = lerpf(float(_pose.weights.get(key, 0.0)), float(want[key]), k)
+			# 被砍的那一甩不再慢慢跟上去（本來就只有 0.45 秒）
+			_pose.weights[key] = float(want[key]) if key == "hurt" else lerpf(float(_pose.weights.get(key, 0.0)), float(want[key]), k)
 
 
 ## 倒下：往旁邊一歪、側躺（共用的「向前撲倒」是給站著的人的，四隻腳的會變成倒栽蔥）

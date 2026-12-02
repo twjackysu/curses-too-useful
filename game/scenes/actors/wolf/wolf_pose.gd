@@ -35,8 +35,24 @@ const POSES: Dictionary = {
 	"cough": {"front": [-0.1, 0.25], "neck": [-0.55, 0.0], "spine": [0.22, 0.0], "tail": [-0.25, 0.0]},
 }
 
+## 跑（weights["gallop"]）：不是固定的姿勢，是一整個步幅的循環（D-319；以前跑就是把原地走路播快三倍）。
+## 前腳與後腳反著擺（伸展的那一刻前腳往前伸、後腳往後蹬；收攏的那一刻前腳收到胸下、後腳踩到肚子底下），
+## 往前擺的那一段膝蓋收起來；左右差 GALLOP_LEAD 個步幅（先落地的那一隻在前）。背跟著一伸一縮、頭一點一點、尾巴往後拉平。
+## 跑的時候先把腿、背、脖子、尾巴從走路那一格拉回休息姿勢（照權重），再疊這個——不然走路那一格的前後腳會跟著歪。
+const GALLOP_FRONT: float = 0.78
+const GALLOP_FRONT_TUCK: float = 1.15
+const GALLOP_REAR: float = 0.72
+const GALLOP_REAR_TUCK: float = 1.05
+const GALLOP_SPINE: float = 0.1
+const GALLOP_NECK: float = 0.16
+const GALLOP_NECK_LOW: float = -0.18
+const GALLOP_TAIL: float = 0.28
+const GALLOP_LEAD: float = 0.09
+
 ## 姿勢 → 0～1（MiasmaWolf 每一幀設）
 var weights: Dictionary = {}
+## 跑的步幅走到哪（0～1 一圈；MiasmaWolf 照速度往前推）
+var gallop_phase: float = 0.0
 var _bones: Dictionary = {}
 var _side: Vector3 = Vector3.RIGHT
 
@@ -82,21 +98,63 @@ func angles(part: String) -> Vector2:
 		if w > 0.0001 and spec.has(key):
 			var a: Array = spec[key] as Array
 			out += Vector2(float(a[0]), float(a[1])) * w
+	var g: float = float(weights.get("gallop", 0.0))
+	if g > 0.0001:
+		out += gallop_angles(part, gallop_phase) * g
 	return out
+
+
+## 跑的那一圈在相位 phase（0～1）時這個部位轉多少（[整條, 膝蓋]，弧度；還沒乘權重）
+static func gallop_angles(part: String, phase: float) -> Vector2:
+	var lead: float = GALLOP_LEAD if part.ends_with("_l") else 0.0
+	var a: float = TAU * (phase + lead)
+	if part.begins_with("front"):
+		# 往前擺（sin 往上走、cos > 0）的那一段膝蓋收起來
+		return Vector2(GALLOP_FRONT * sin(a), GALLOP_FRONT_TUCK * maxf(cos(a), 0.0))
+	if part.begins_with("rear"):
+		# 後腳跟前腳反著：前腳往前伸的時候後腳往後蹬；往前收（−sin 往上走、cos < 0）的那一段膝蓋收起來（後腳的膝蓋往反方向彎）
+		return Vector2(-GALLOP_REAR * sin(a), -GALLOP_REAR_TUCK * maxf(-cos(a), 0.0))
+	match part:
+		"spine":
+			return Vector2(GALLOP_SPINE * sin(a), 0.0)
+		"neck":
+			return Vector2(GALLOP_NECK_LOW - GALLOP_NECK * sin(a), 0.0)
+		"tail":
+			return Vector2(GALLOP_TAIL + 0.12 * sin(a + 1.2), 0.0)
+	return Vector2.ZERO
+
+
+## 整隻跟著跑一高一低（x＝往上幾公尺）、前後點頭（y＝弧度，正＝前半身抬起來）：MiasmaWolf 疊在整個外型上
+static func gallop_body(phase: float) -> Vector2:
+	var a: float = TAU * phase
+	return Vector2(0.07 * absf(sin(a)), 0.07 * sin(a))
 
 
 func _process_modification_with_delta(_delta: float) -> void:
 	var sk: Skeleton3D = get_skeleton()
 	if sk == null or _bones.is_empty():
 		return
+	# 跑的時候先把走路那一格拉回休息姿勢（照權重）
+	var g: float = clampf(float(weights.get("gallop", 0.0)), 0.0, 1.0)
 	# 先轉背（前腳與脖子掛在它底下），再轉其他
 	for part: String in ["spine", "neck", "tail", "front_l", "front_r", "rear_l", "rear_r"]:
 		if not _bones.has(part):
 			continue
 		var a: Vector2 = angles(part)
 		var ids: Array = _bones[part] as Array
+		if g > 0.0001:
+			_settle(sk, int(ids[0]), g)
+			_settle(sk, int(ids[1]), g)
 		_turn(sk, int(ids[0]), a.x)
 		_turn(sk, int(ids[1]), a.y)
+
+
+## 這根骨頭從動作擺的那一格往休息姿勢拉 k（0～1）
+func _settle(sk: Skeleton3D, bone: int, k: float) -> void:
+	if bone < 0:
+		return
+	var now: Quaternion = sk.get_bone_pose_rotation(bone)
+	sk.set_bone_pose_rotation(bone, now.slerp(sk.get_bone_rest(bone).basis.get_rotation_quaternion(), k))
 
 
 ## 在骨架座標裡繞身體的左右軸轉 angle（正＝往前抬），換回這根骨頭自己的座標：L' = P⁻¹ · R · P · L

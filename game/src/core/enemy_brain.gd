@@ -7,7 +7,7 @@ extends RefCounted
 ## 每招有自己的距離（min_range～range）、前兆、出招、破綻時間（魔像：重拳／震地）。
 ## 連段：某招有 "chain": "<下一招 id>" 時，出招結束直接進下一招的前兆（不經破綻）。現在沒有招式用，留給之後的頭目。
 
-## FLINCH＝被諾恩打中往後仰的那一下；RETURN＝追得離家太遠、走回家（D-303）。加在最後面：前面幾個的數值不變。
+## FLINCH＝被諾恩打中往後仰的那一下；RETURN＝追得離家太遠、走回家（D-303；路上挨打會轉回來，provoke，D-319）。加在最後面：前面幾個的數值不變。
 enum State { IDLE, CHASE, TELEGRAPH, STRIKE, RECOVER, STAGGERED, DEAD, FLINCH, RETURN }
 
 ## 跪下的那一刻（失衡滿了、撞牆）：角色節點播「膝蓋落地」的重音。已經跪著再被逼跪不算。
@@ -25,6 +25,13 @@ signal returned
 const STATE_NAMES: PackedStringArray = ["idle", "chase", "telegraph", "strike", "recover", "staggered", "dead", "flinch", "return"]
 ## 走回家：離家多近算到了（公尺）
 const HOME_REACHED: float = 1.0
+## 會回家的敵人挨打（provoke）：轉回來追，這麼多秒內不管離家多遠都不回去（每挨一下重算）。
+## 以前走回家的路上被砍不會回頭、到家照樣補滿——可以一路追著砍回家（D-319）
+const PROVOKED_SEC: float = 6.0
+## 剛走回到家：這麼多秒內人要走到 aggro_range 的這麼多成以內才會再追出去
+## （不然人站在 14 m 外，牠追出去、拖太遠回家、到家又馬上追出去，一直來回）
+const CALM_SEC: float = 4.0
+const CALM_AGGRO: float = 0.5
 
 var state: State = State.IDLE
 var time_in_state: float = 0.0
@@ -69,6 +76,9 @@ var _base_telegraph: float = 0.8
 var _base_recover: float = 0.6
 ## 這次跪地要多久（撞牆等特殊跪地會改）
 var _kneel_sec: float = 2.0
+## 挨打之後還有幾秒不回家（provoke）、剛到家還有幾秒不容易再追出去
+var _provoked: float = 0.0
+var _calm: float = 0.0
 
 
 func configure(prefix: String, difficulty: String = "standard") -> EnemyBrain:
@@ -115,12 +125,14 @@ func move_num(id: String, key: String, fallback: float = 0.0) -> float:
 ## 每幀呼叫。回傳 true＝這一幀出招（角色節點去判定命中）。
 func tick(delta: float, dist_to_target: float) -> bool:
 	time_in_state += delta
+	_provoked = maxf(_provoked - delta, 0.0)
+	_calm = maxf(_calm - delta, 0.0)
 	match state:
 		State.IDLE:
-			if dist_to_target <= aggro_range:
+			if dist_to_target <= aggro_range * (CALM_AGGRO if _calm > 0.0 else 1.0):
 				_enter(State.CHASE)
 		State.CHASE:
-			if leash > 0.0 and home_dist > leash:
+			if leash > 0.0 and home_dist > leash and _provoked <= 0.0:
 				_enter(State.RETURN)
 			elif may_attack and _choose_move(dist_to_target):
 				_enter(State.TELEGRAPH)
@@ -128,6 +140,7 @@ func tick(delta: float, dist_to_target: float) -> bool:
 			if home_dist <= HOME_REACHED:
 				stagger = 0.0
 				interrupts = 0
+				_calm = CALM_SEC
 				_enter(State.IDLE)
 				returned.emit()
 		State.TELEGRAPH:
@@ -227,6 +240,25 @@ func flinch() -> bool:
 	if is_braced():
 		braced.emit()
 	return true
+
+
+## 挨打（會回家的敵人才有作用：leash > 0）。待機中 → 追；走回家的路上 → 轉回來追；
+## 之後 PROVOKED_SEC 秒內不管離家多遠都不回家（一直打就一直追；人跑掉不打了，過幾秒照樣回家補滿）。
+## 回傳有沒有因此轉回來（從待機或走回家變成追）。
+func provoke() -> bool:
+	if leash <= 0.0 or state == State.DEAD:
+		return false
+	_provoked = PROVOKED_SEC
+	_calm = 0.0
+	if state == State.IDLE or state == State.RETURN:
+		_enter(State.CHASE)
+		return true
+	return false
+
+
+## 還在「挨打之後不回家」的那幾秒裡（測試、畫面用）
+func is_provoked() -> bool:
+	return _provoked > 0.0
 
 
 ## 手上的事停下來、回到追人（丟毒瓶的愣住）：追人／後仰／前兆中才有作用；出招、破綻、跪地、倒下不動。

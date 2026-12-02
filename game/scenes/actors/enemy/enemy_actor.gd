@@ -30,7 +30,8 @@ var interrupt_count: int = 0
 var last_notice_sfx: String = ""
 var last_fall_sfx: String = ""
 var _noticed: bool = false
-## 家（第一次跑物理的那一刻站的地方）：追得離家超過 brain.leash 就走回來、補滿生命（D-303）
+## 家（第一次跑物理的那一刻站的地方）：追得離家超過 brain.leash 就走回來、補滿生命（D-303）；
+## 走回家的路上挨打會轉回來追（EnemyBrain.provoke，D-319）
 var home: Vector3 = Vector3.INF
 ## 走回家的時候走多快（平常的幾倍）
 const RETURN_SPEED: float = 1.25
@@ -326,6 +327,9 @@ func _on_damaged(_amount: float, info: Dictionary) -> void:
 		if is_inside_tree():
 			Sfx.play_at(get_parent(), ARMOR_SFX, global_position + Vector3.UP * _hit_height(), ARMOR_DB, 0.1, 6.0)
 	brain.add_stagger(float(info.get("stagger", 0.0)))
+	# 會回家的敵人挨打：轉回來追（走回家的路上被砍也會回頭），幾秒內不回家（D-319）
+	if not health.is_dead() and brain.provoke():
+		_detour_left = 0.0
 	# 只有諾恩打的會讓他後仰（席菈打的也算的話，她一個人就能把敵人鎖死）
 	var src: Node3D = info.get("source") as Node3D
 	if src is PlayerController and not health.is_dead():

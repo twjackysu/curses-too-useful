@@ -1162,6 +1162,50 @@ func test_forest_enemies_give_up_and_walk_home_when_dragged_too_far() -> void:
 	assert_eq(back.size(), 1)
 
 
+## 走回家的路上挨打會轉回來追、幾秒內不回家；人不打了照樣回家。剛到家時人站在發現範圍的邊上不會馬上又追出來（D-319）
+func test_forest_enemies_turn_back_when_hit_on_the_way_home() -> void:
+	var slime: EnemyBrain = EnemyBrain.new().configure("poison_slime", "standard")
+	assert_false(slime.provoke(), "不回家的敵人（教學戰的史萊姆）挨打不改狀態")
+	assert_eq(slime.state, EnemyBrain.State.IDLE)
+	var b: EnemyBrain = EnemyBrain.new().configure("miasma_wolf", "standard")
+	assert_true(b.provoke(), "待機中被打（人在發現範圍外）：追過來")
+	assert_eq(b.state, EnemyBrain.State.CHASE)
+	b.home_dist = b.leash + 0.5
+	for i: int in int(EnemyBrain.PROVOKED_SEC * 60.0) - 10:
+		b.tick(1.0 / 60.0, 3.0)
+	assert_eq(b.state, EnemyBrain.State.CHASE, "挨打之後幾秒內離家再遠也不回去")
+	for i: int in 20:
+		b.tick(1.0 / 60.0, 3.0)
+	assert_eq(b.state, EnemyBrain.State.RETURN, "不打了：照樣回家")
+	assert_true(b.provoke(), "走回家的路上被砍：轉回來")
+	assert_eq(b.state, EnemyBrain.State.CHASE)
+	assert_true(b.is_provoked())
+	b.tick(1.0 / 60.0, 3.0)
+	assert_eq(b.state, EnemyBrain.State.CHASE, "轉回來之後不會下一幀又回家")
+	for i: int in int(EnemyBrain.PROVOKED_SEC * 60.0) + 10:
+		b.tick(1.0 / 60.0, 3.0)
+	assert_eq(b.state, EnemyBrain.State.RETURN)
+	b.home_dist = 0.5
+	b.tick(1.0 / 60.0, b.aggro_range - 1.0)
+	assert_eq(b.state, EnemyBrain.State.IDLE, "到家")
+	for i: int in int(EnemyBrain.CALM_SEC * 60.0) - 10:
+		b.tick(1.0 / 60.0, b.aggro_range - 1.0)
+	assert_eq(b.state, EnemyBrain.State.IDLE, "剛到家：人站在 %.0f m 外不會馬上又追出來" % (b.aggro_range - 1.0))
+	b.tick(1.0 / 60.0, b.aggro_range * EnemyBrain.CALM_AGGRO - 0.5)
+	assert_eq(b.state, EnemyBrain.State.CHASE, "走得夠近還是會追")
+	var c: EnemyBrain = EnemyBrain.new().configure("spore_treant", "standard")
+	c.tick(1.0 / 60.0, 5.0)
+	c.home_dist = c.leash + 1.0
+	c.tick(1.0 / 60.0, 5.0)
+	c.home_dist = 0.5
+	c.tick(1.0 / 60.0, 30.0)
+	assert_eq(c.state, EnemyBrain.State.IDLE)
+	for i: int in int(EnemyBrain.CALM_SEC * 60.0) + 10:
+		c.tick(1.0 / 60.0, 30.0)
+	c.tick(1.0 / 60.0, c.aggro_range - 1.0)
+	assert_eq(c.state, EnemyBrain.State.CHASE, "過了那幾秒照平常的範圍發現人")
+
+
 ## 自由探索（劇本時段 B）：戰後那段話講完才開放——之前往北走不過去、毒蕈不能採。
 ## 採一朵：右上角的清單加一、那一朵不見、存檔；讀檔之後採過的不會再長出來。採滿五朵：慘叫聲、目標換成往祭壇；走到祭壇路口這一段結束。
 func test_gathering_five_mushrooms_brings_the_scream_and_the_road_to_the_altar() -> void:
@@ -1450,14 +1494,27 @@ func test_forest_enemies_each_feed_norn_a_different_boon() -> void:
 	wolf.set_physics_process(true)
 	player.global_position = wolf.global_position + Vector3(0, 0.05, 9.0)
 	var start: float = wolf.global_position.distance_to(player.global_position)
-	var trotted: bool = false
+	var galloped: float = 0.0
+	var phases: Dictionary = {}
+	var walk_while_gallop: float = 0.0
 	for i: int in 60:
 		await tree.physics_frame
-		trotted = trotted or wolf.is_trotting()
+		if wolf.pose() != null:
+			galloped = maxf(galloped, wolf.gallop_weight())
+			phases[int(wolf.pose().gallop_phase * 10.0)] = true
+			if wolf.gallop_weight() > 0.95:
+				walk_while_gallop = maxf(walk_while_gallop, wolf.walk_speed_scale())
 	var closed: float = start - wolf.global_position.distance_to(player.global_position)
 	assert_true(closed > PlayerController.WALK_SPEED * 1.05, "一秒追近 %.1f m，比諾恩小跑快" % closed)
 	if PropModels.scene_for(MiasmaWolf.MODEL) != null:
-		assert_true(trotted, "跑的時候在播走路的動作")
+		assert_true(galloped > 0.9, "追人用跑的（步幅循環的權重 %.2f；以前是把走路播快三倍）" % galloped)
+		assert_true(phases.size() >= 8, "步幅一圈一圈往前走（一秒經過 %d 段）" % phases.size())
+		assert_true(walk_while_gallop < 0.1, "跑的時候走路的動作停住（%.2f）" % walk_while_gallop)
+		var f0: Vector2 = WolfPose.gallop_angles("front_r", 0.25)
+		var r0: Vector2 = WolfPose.gallop_angles("rear_r", 0.25)
+		assert_true(f0.x > 0.5 and r0.x < -0.5, "伸展的那一刻前腳往前伸、後腳往後蹬（%.2f／%.2f）" % [f0.x, r0.x])
+		assert_true(WolfPose.gallop_angles("front_l", 0.0).x > WolfPose.gallop_angles("front_r", 0.0).x, "左右腳差一點（先落地的那一隻在前）")
+		assert_true(WolfPose.gallop_angles("front_r", 0.0).y > 0.8 and WolfPose.gallop_angles("rear_r", 0.5).y < -0.8, "往前擺的那一段膝蓋收起來")
 	var crouched: float = 0.0
 	var leapt: float = 0.0
 	for i: int in 300:
@@ -1494,6 +1551,14 @@ func test_forest_enemies_each_feed_norn_a_different_boon() -> void:
 	assert_eq(wolf.brain.state, EnemyBrain.State.IDLE, "走回家站著")
 	assert_true(wolf.brain.home_dist <= EnemyBrain.HOME_REACHED + 0.3, "回到家（離家 %.1f m）" % wolf.brain.home_dist)
 	assert_eq(wolf.health.hp, wolf.health.max_hp, "生命補滿")
+	wolf.health.apply_damage(1.0, {"source": player})
+	assert_true(wolf.brain.state in [EnemyBrain.State.CHASE, EnemyBrain.State.FLINCH], "站在家裡被打（人遠在發現範圍外）：追出來（%s）" % wolf.brain.state_name())
+	for i: int in 18:
+		await tree.physics_frame
+	assert_true(wolf.brain.state != EnemyBrain.State.FLINCH and wolf.hurt_look() > 0.2, "後仰（%.2f 秒）結束了頭還在慢慢甩回來（%.2f）" % [wolf.brain.flinch_sec, wolf.hurt_look()])
+	for i: int in 14:
+		await tree.physics_frame
+	assert_eq(wolf.hurt_look(), 0.0, "甩完了")
 	wolf.health.apply_damage(9999.0, {"source": player})
 	if wolf.pose() != null:
 		await tree.create_timer(MiasmaWolf.DEAD_POSE_SEC + 0.15).timeout
