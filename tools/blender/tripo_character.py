@@ -125,6 +125,8 @@ def main():
                     help="不做公會大廳的人用的動作（坐、笑、扛東西……；怪物用不到）")
     ap.add_argument("--monster", action="store_true",
                     help="做怪物自己的動作（吼、凝視、跪地、被砍、直拳、兩手砸；common.py 的 monster_actions）")
+    ap.add_argument("--kneel-fix", default="",
+                    help="跪、垮下去的修正「骨盆多抬幾公尺,前腳大腿幾度,前腳膝蓋幾度,前腳腳掌幾度」（預設 0,72,78,6；魔像的腿跟樹人比例不一樣）")
     args = ap.parse_args()
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -191,7 +193,8 @@ def main():
     if not args.no_social:
         c.social_actions(a)
     if args.monster:
-        c.monster_actions(a)
+        fix = tuple(float(v) for v in args.kneel_fix.split(",")) if args.kneel_fix else (0.0, 72.0, 78.0, 6.0)
+        c.monster_actions(a, fix)
     c.activate(meshes[0])
     for o in meshes:
         o.select_set(True)

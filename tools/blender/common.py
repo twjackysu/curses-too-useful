@@ -1113,13 +1113,16 @@ def social_actions(a):
     a.action("run_carry", 18, carried(run, 0.03), step=1)
 
 
-def monster_actions(a):
+def monster_actions(a, kneel_fix=(0.0, 72.0, 78.0, 6.0)):
     """怪物（魔像、樹人）自己的動作（人不做）：吼（roar）、石化凝視的前兆（gaze）、單膝跪地（kneel：失衡、力竭）、
     被砍的那一下（flinch）、右手直拳（punch）、兩手舉過頭一起砸下去（hammer）、倒下時從跪著垮下去（collapse）。
     以前這些都借人的動作或整個人前後仰（D-303）。遊戲裡照 24 fps 播；出招的兩段（punch、hammer）在「舉到頂」那一刻
     （MONSTER_APEX）停住等前兆走完、剩 0.19 秒才砸下去（Puppet.pause_at）；吼、凝視、跪照那一段要多久整段縮放播
     （Puppet.play_action 的 seconds）——所以「做到位 → 停著 → 收回來」三段的比例比秒數重要。
-    角度的意思跟 standard_actions 一樣；位移照腿長算（魔像 3.6 m、樹人 2.6 m，同一套）。"""
+    角度的意思跟 standard_actions 一樣；位移照腿長算（魔像 3.6 m、樹人 2.6 m，同一套）。
+    kneel_fix＝(骨盆多抬幾公尺, 前腳的大腿抬幾度, 前腳的膝蓋彎幾度, 前腳的腳掌轉幾度)：跪、垮下去用。預設照樹人的比例（跪著的膝蓋剛好碰地、前腳踩在地上）；
+    魔像的膝蓋石頭厚、腿的比例不一樣，照預設會跪進地面 0.16 m、前腳懸空 0.22 m（D-319），gen_art.sh 給牠自己的一組。"""
+    lift, front_thigh, front_knee, front_foot = kneel_fix
     bones = a.arm.data.bones
     thigh = (bones["LeftLowerLeg"].head_local - bones["LeftUpperLeg"].head_local).length
     shin = (bones["LeftFoot"].head_local - bones["LeftLowerLeg"].head_local).length
@@ -1162,11 +1165,11 @@ def monster_actions(a):
         breath = math.sin(t * math.tau * 4) * k
         drop = thigh * 0.8
         a.rot("Hips", f, (X, -2 * k), (Z, -6 * k))
-        a.move("Hips", f, (0, 0.05 * thigh * k, -drop * k))
+        a.move("Hips", f, (0, 0.05 * thigh * k, (lift - drop) * k))
         a.rot("Spine", f, (X, -14 * k + 2 * breath))
         a.rot("Chest", f, (X, -10 * k + 3 * breath))
         a.rot("Head", f, (X, -18 * k + breath))
-        a.leg_pose("Left", f, thigh=72 * k, knee=78 * k, foot=6 * k)
+        a.leg_pose("Left", f, thigh=front_thigh * k, knee=front_knee * k, foot=front_foot * k)
         a.leg_pose("Right", f, thigh=-10 * k, knee=92 * k, foot=-30 * k)
         a.arm_pose("Right", f, hang=20 - 6 * k, swing=34 * k, elbow=20 - 10 * k)
         a.arm_pose("Left", f, hang=20 - 8 * k, swing=52 * k, elbow=20 + 58 * k)
@@ -1178,11 +1181,11 @@ def monster_actions(a):
         k = keys(t, [(0, 0), (0.4, 0.92), (0.45, 1.0), (0.52, 0.96), (1, 1.04)])
         drop = thigh * 0.8 + (shin * 0.9 - thigh * 0.8) * k
         a.rot("Hips", f, (X, -2 - 16 * k), (Z, -6 + 3 * k))
-        a.move("Hips", f, (0, (0.05 - 0.12 * k) * thigh, -drop))
+        a.move("Hips", f, (0, (0.05 - 0.12 * k) * thigh, lift - drop))
         a.rot("Spine", f, (X, -14 - 26 * k))
         a.rot("Chest", f, (X, -10 - 20 * k))
         a.rot("Head", f, (X, -18 - 24 * k), (Z, 8 * k))
-        a.leg_pose("Left", f, thigh=72 - 80 * k, knee=78 + 14 * k, foot=6 - 36 * k)
+        a.leg_pose("Left", f, thigh=front_thigh - (front_thigh + 8) * k, knee=front_knee + (92 - front_knee) * k, foot=front_foot - (front_foot + 30) * k)
         a.leg_pose("Right", f, thigh=-10 + 2 * k, knee=92, foot=-30)
         a.arm_pose("Right", f, hang=14 - 4 * k, swing=34 + 6 * k, elbow=10 + 6 * k)
         a.arm_pose("Left", f, hang=12 - 2 * k, swing=52 - 12 * k, elbow=78 - 62 * k)
