@@ -7,11 +7,16 @@ const ASK_HINT: String = "HINT_ASK_SERA"
 ## 可以要的有兩瓶：多寫換一瓶的按鍵
 const ASK_PICK_HINT: String = "HINT_ASK_SERA_PICK"
 const ASK_WAIT_HINT: String = "HINT_ASK_SERA_WAIT"
+## 換了一瓶之後停手這麼多秒才喊換成哪一瓶（連按只喊最後停下來的那一瓶；換回原本那一瓶就不喊）
+const SWAP_BARK_DELAY: float = 0.5
 
 var sera: Sera
 var hud: Hud
 ## 關卡要用左上那一行寫別的（Boss 戰的「擋在席菈前面」）：設成 true，這裡先不寫
 var hint_paused: bool = false
+## 換一瓶之後還要幾秒才喊（< 0＝沒有要喊的）；這一串連按開始之前要的是哪一瓶
+var _swap_bark_in: float = -1.0
+var _swap_from: String = ""
 
 
 static func attach(level: Node, p_sera: Sera, p_hud: Hud) -> SeraChatter:
@@ -26,7 +31,8 @@ static func attach(level: Node, p_sera: Sera, p_hud: Hud) -> SeraChatter:
 	return c
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
+	_tick_swap_bark(delta)
 	if hint_paused or not Game.session.in_story():
 		return
 	if not sera.ask_enabled:
@@ -49,11 +55,24 @@ func _on_asked(ok: bool) -> void:
 
 
 ## 換了要哪一瓶：左上那一行下一幀就改；這裡響一聲小小的「喀」（按了有感覺）。
-## 弩上裝著東西的時候她撥一下藥匣、喊出換成哪一瓶（來源的 swap_bark）；正在裝下一瓶就不喊（左上寫著還要幾秒）
+## 停手 SWAP_BARK_DELAY 秒之後她喊出換成哪一瓶（來源的 swap_bark）：連按只喊最後那一瓶、換回原本那一瓶不喊；
+## 弩上沒有東西、正在裝下一瓶也不喊（左上寫著還要幾秒）
 func _on_pick_changed(source: String) -> void:
 	Sfx.play_flat(self, "ui_tick", -8.0)
+	if _swap_bark_in < 0.0:
+		_swap_from = sera.ask_extra if source == sera.ask_source else sera.ask_source
+	_swap_bark_in = SWAP_BARK_DELAY
+
+
+func _tick_swap_bark(delta: float) -> void:
+	if _swap_bark_in < 0.0:
+		return
+	_swap_bark_in -= delta
+	if _swap_bark_in >= 0.0:
+		return
+	var source: String = sera.ask_choice()
 	var line: String = str(StatusRules.load_default().source(source).get("swap_bark", ""))
-	if line != "" and sera.slot_full and sera.brain.ask_left <= 0.0:
+	if source != _swap_from and line != "" and sera.slot_full and sera.brain.ask_left <= 0.0:
 		hud.show_bark(sera, line, 1.6, Sera.NAME_KEY)
 
 

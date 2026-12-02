@@ -728,6 +728,65 @@ func test_norn_can_ask_sera_for_a_blinding_smoke_vial() -> void:
 	assert_true(sera.ask(), "可以再要一瓶")
 
 
+## 換一瓶連按（D-320）：只有第一下停下來撥藥匣，之後連按弩上那一瓶直接換顏色、她照樣走；停手之後才喊、只喊最後那一瓶，
+## 換回原本那一瓶就不喊。停手夠久再換又會停下來撥一次。
+func test_mashing_the_swap_key_stops_sera_once_and_she_names_only_the_last_pick() -> void:
+	_new_game_joined()
+	_session().set_flag(CorruptForest.FLAG_REVERSAL, true)
+	_session().set_flag(CorruptForest.FLAG_MISFIRE, true)
+	var level: CorruptForest = _load_level()
+	await tree.physics_frame
+	var sera: Sera = level.sera
+	var hud: Hud = level.get_node("Hud") as Hud
+	for slime: Slime in level.slimes:
+		slime.set_physics_process(false)
+	sera.ask_extra = ForestExplore.SERA_VIALS[1]
+	await tree.physics_frame
+	var swaps: int = 0
+	var barks: int = 0
+	var was_swap: bool = false
+	var barked: bool = false
+	# 一直連按（每 0.25 秒一下，按 7 下＝最後停在紅的那一瓶）
+	for press: int in 7:
+		assert_true(sera.switch_pick())
+		for i: int in 15:
+			await tree.physics_frame
+			var now_swap: bool = sera.puppet().current_state() == "swap"
+			if now_swap and not was_swap:
+				swaps += 1
+			was_swap = now_swap
+			var has: bool = hud.bark_keys().has("BARK_SERA_SWAP_RED") or hud.bark_keys().has("BARK_SERA_SWAP_SMOKE")
+			if has and not barked:
+				barks += 1
+			barked = has
+	assert_eq(swaps, 1, "連按只停下來撥第一下")
+	assert_eq(barks, 0, "連按的時候不喊")
+	assert_eq(sera.ask_choice(), ForestExplore.SERA_VIALS[1])
+	for i: int in int(SeraChatter.SWAP_BARK_DELAY * 60.0) + 3:
+		await tree.physics_frame
+	assert_eq(hud.bark_keys().count("BARK_SERA_SWAP_RED"), 1, "停手之後喊一次最後那一瓶：%s" % str(hud.bark_keys()))
+	assert_false(hud.bark_keys().has("BARK_SERA_SWAP_SMOKE"), "中間經過的那一瓶不喊")
+	var slot_mat: StandardMaterial3D = sera.loaded_vial().mesh.surface_get_material(0) as StandardMaterial3D
+	assert_true(sera.loaded_vial().visible and slot_mat.albedo_color.is_equal_approx(Sera.vial_color(ForestExplore.SERA_VIALS[1])), "弩上那一瓶是紅的")
+	# 換過去又換回來（兩下）：回到原本那一瓶，不喊
+	for i: int in 100:
+		await tree.physics_frame
+	assert_true(sera.switch_pick())
+	for i: int in 6:
+		await tree.physics_frame
+	assert_true(sera.switch_pick())
+	for i: int in int(SeraChatter.SWAP_BARK_DELAY * 60.0) + 3:
+		await tree.physics_frame
+	assert_eq(sera.ask_choice(), ForestExplore.SERA_VIALS[1])
+	assert_false(hud.bark_keys().has("BARK_SERA_SWAP_SMOKE"), "換回原本那一瓶不喊")
+	# 停手夠久之後再換：又會停下來撥一次
+	for i: int in int(Sera.SWAP_AGAIN_SEC * 60.0) + 4:
+		await tree.physics_frame
+	assert_true(sera.switch_pick())
+	await tree.physics_frame
+	assert_eq(sera.puppet().current_state(), "swap", "隔了一陣子再換：照樣撥一下藥匣")
+
+
 ## 教學戰照劇本：席菈慌了，第一瓶拿錯成【重度麻痺＋防禦歸零】→ 落在諾恩身上變成出手快 150%＋受傷少 80%；之後她射平常的那一瓶。
 func test_in_a_fight_sera_panics_and_her_wrong_vial_reverses_into_two_boons() -> void:
 	_new_game_joined()
@@ -1731,9 +1790,9 @@ func test_campfire_rest_tells_seras_past_and_unlocks_the_double_brew() -> void:
 	await tree.physics_frame
 	assert_true(hud.hint_text().contains(tr("VIAL_DEADLY_RED")), "換成紅的那一瓶：%s" % hud.hint_text())
 	assert_eq(sera.puppet().current_state(), "swap", "她低頭撥一下藥匣")
-	assert_true(hud.bark_keys().has("BARK_SERA_SWAP_RED"), "喊出換成哪一瓶")
 	for i: int in int(float(Puppet.ACTION_TIME["swap"]) * 60.0) + 2:
 		await tree.physics_frame
+	assert_true(hud.bark_keys().has("BARK_SERA_SWAP_RED"), "停手之後喊出換成哪一瓶")
 	var slot_mat: StandardMaterial3D = sera.loaded_vial().mesh.surface_get_material(0) as StandardMaterial3D
 	assert_true(sera.loaded_vial().visible and slot_mat.albedo_color.is_equal_approx(Sera.vial_color(ForestExplore.SERA_VIALS[1])), "弩上那一瓶換成紅的")
 	assert_true(sera.vial_color(ForestExplore.SERA_VIALS[1]) != Sera.vial_color(ForestExplore.DUO_SOURCE), "兩瓶的顏色不一樣")

@@ -64,6 +64,8 @@ const SLOT_OFFSET: Vector3 = Vector3(0.0, -0.1, -0.075)
 const SLOT_RADIUS: float = 0.034
 ## 換一瓶（玩家按換的按鍵）：站著或走著都停下來撥一下藥匣（Puppet "swap"，0.8 秒）；撥到這個比例的時候弩上那一瓶換顏色、彈一下
 const SWAP_AT: float = 0.45
+## 撥過一次之後這麼多秒內又換（連按）：不再停下來撥，弩上那一瓶直接換顏色、彈一下；每按一次重算（一直連按只停第一次）
+const SWAP_AGAIN_SEC: float = 1.6
 ## 對話中跟諾恩保持講話的距離（D-309）：比 TALK_NEAR 近（戰後跑到他肩膀旁邊，同框時兩人的肩膀疊在一起）就往後退到 TALK_NEAR＋TALK_BACK_EXTRA，
 ## 比 TALK_FAR 遠（跟在後面 4 m）就走近到 TALK_GAP。退的時候面向他、不邁步（只有半步）；走近用走的
 const TALK_NEAR: float = 1.2
@@ -151,6 +153,8 @@ var _slot_source: String = ""
 var slot_full: bool = true
 var _reload_started: bool = false
 var _swap_pending: bool = false
+## 還有幾秒內再換不用停下來撥（SWAP_AGAIN_SEC）
+var _swap_quiet: float = 0.0
 ## 對話中正在調整跟諾恩的距離：-1＝往後退、1＝走近、0＝站著
 var _talk_step: int = 0
 ## 坐著的時候腳下在哪（Vector3.INF＝沒坐；sit_at）
@@ -207,6 +211,7 @@ func _physics_process(delta: float) -> void:
 	_update_mask(delta)
 	_update_brew(delta)
 	_update_slot()
+	_swap_quiet = maxf(_swap_quiet - delta, 0.0)
 	# 坐著：向她要藥、換一瓶的按鍵也讓她站起來接著做（不用先叫諾恩站起來再按一次）
 	if is_seated() and not Game.is_player_locked() and (Input.is_action_just_pressed(ASK_ACTION) or Input.is_action_just_pressed(SWITCH_ACTION)):
 		stand_up()
@@ -579,10 +584,16 @@ func switch_pick() -> bool:
 	if ask_extra == "" or not ask_enabled:
 		return false
 	ask_pick = 1 - ask_pick
-	# 撥一下藥匣：手上空著才撥（正在裝、正在舉弩、剛答應要射就只換左上那一行，裝填塞進去的就是新的那一瓶）
+	# 撥一下藥匣：手上空著才撥（正在裝、正在舉弩、剛答應要射就只換左上那一行，裝填塞進去的就是新的那一瓶）。
+	# 剛撥過（連按）就不再停下來：弩上那一瓶直接換顏色、彈一下
 	if not is_handling() and not brain.is_aiming() and not _asked and _special_in < 0.0 and fumble_left <= 0.0 and stoned_left <= 0.0:
-		_puppet.play_action("swap")
-		_swap_pending = slot_full
+		if _swap_quiet > 0.0:
+			if slot_full:
+				_pop_slot()
+		else:
+			_puppet.play_action("swap")
+			_swap_pending = slot_full
+	_swap_quiet = SWAP_AGAIN_SEC
 	pick_changed.emit(ask_choice())
 	return true
 
