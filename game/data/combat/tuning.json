@@ -161,7 +161,14 @@
     "vial_interval": 9.0,
     "ask_cooldown": 10.0,
     "aim_time": 0.6,
-    "vial_flight": 0.55
+    "vial_flight": 0.55,
+    "_doc_field": "往敵陣射的負面領域（SeraField，D-320）：她自己射的每 field_every 瓶有一瓶改射諾恩附近的敵人堆（關卡開了才射）；砸開冒一團半徑 field_radius、field_sec 秒散掉的毒霧，裡面的敵人每秒掉最大生命的 field_dps、走路變成 field_slow 倍；敵人堆＝離諾恩最近的那一隻 field_cluster 公尺內的都算",
+    "field_every": 2,
+    "field_radius": 2.6,
+    "field_sec": 7.0,
+    "field_dps": 0.035,
+    "field_slow": 0.55,
+    "field_cluster": 3.5
   },
   "feel": {
     "hit_stop": 0.06,

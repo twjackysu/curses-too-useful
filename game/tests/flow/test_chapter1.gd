@@ -1733,6 +1733,74 @@ func _load_exploring() -> CorruptForest:
 	return _load_level()
 
 
+## 探索開放之後席菈往敵陣射負面領域（劇本：「射向敵陣引爆負面領域」；D-320）：她自己射的每兩瓶有一瓶改射離諾恩最近的敵人堆，
+## 砸開冒一團會散的毒霧——敵人在裡面掉血（不後仰）、走得慢；諾恩走進去中緩速＋中毒，反轉成跑得快＋回血。第一次她喊一句。
+## 射諾恩的兩種照樣輪流；附近沒有敵人就照常射諾恩。教學戰不射（field_every＝0）。
+func test_sera_lobs_a_negative_field_into_the_enemy_pack() -> void:
+	var level: CorruptForest = _load_exploring()
+	await tree.physics_frame
+	var player: PlayerController = level.get_node("Player") as PlayerController
+	var hud: Hud = level.get_node("Hud") as Hud
+	var explore: ForestExplore = level.explore
+	var sera: Sera = level.sera
+	assert_eq(sera.field_every, int(CombatTuning.num("sera.field_every")), "探索開放之後會射負面領域")
+	var pack: Array = []
+	for pack_id: String in explore.packs:
+		for e: EnemyActor in (explore.packs[pack_id] as Array):
+			e.set_physics_process(false)
+		if pack.size() < 2 and (explore.packs[pack_id] as Array).size() >= 2:
+			pack = explore.packs[pack_id] as Array
+	assert_true(pack.size() >= 2, "有一群兩隻以上的敵人")
+	var e0: EnemyActor = pack[0]
+	player.global_position = e0.global_position + Vector3(2.4, 0.05, 0.0)
+	sera.global_position = player.global_position + Vector3(4.0, 0.0, 0.0)
+	await tree.physics_frame
+	var first: SeraVial = sera.fire()
+	assert_eq(first.source, ForestExplore.SERA_VIALS[0], "第一瓶照常射諾恩")
+	var second: SeraVial = sera.fire()
+	assert_eq(second.source, SeraField.SOURCE, "第二瓶射敵人堆")
+	assert_true(second.aim_point.is_finite() and Vector2(second.aim_point.x - e0.global_position.x, second.aim_point.z - e0.global_position.z).length() < CombatTuning.num("sera.field_cluster"),
+		"瞄的是敵人堆（離最近的那一隻 %.1f m）" % Vector2(second.aim_point.x - e0.global_position.x, second.aim_point.z - e0.global_position.z).length())
+	for i: int in int(CombatTuning.num("sera.vial_flight") * 60.0) + 4:
+		await tree.physics_frame
+	var field: SeraField = sera.last_field
+	assert_true(field != null and is_instance_valid(field) and field.is_inside_tree(), "砸開冒出一團霧")
+	if field == null:
+		return
+	assert_true(field.contains(e0.global_position), "最近的那一隻在霧裡")
+	assert_true(hud.bark_keys().has("BARK_SERA_FIELD"), "第一次她喊一句")
+	var hp0: float = e0.health.hp
+	var state0: EnemyBrain.State = e0.brain.state
+	for i: int in 60:
+		await tree.physics_frame
+	var lost: float = hp0 - e0.health.hp
+	var want: float = e0.health.max_hp * CombatTuning.num("sera.field_dps")
+	assert_true(absf(lost - want) < want * 0.2, "敵人在霧裡一秒掉最大生命的 %.1f%%（掉了 %.1f，該掉 %.1f）" % [CombatTuning.num("sera.field_dps") * 100.0, lost, want])
+	assert_eq(e0.brain.state, state0, "掉血不會後仰、不會打斷")
+	assert_true(is_equal_approx(e0.slow_mult, CombatTuning.num("sera.field_slow")), "走得慢（×%.2f）" % e0.slow_mult)
+	assert_true(field.dealt > 0.0)
+	# 諾恩走進去：緩速＋中毒 → 跑得快＋回血
+	player.global_position = field.global_position + Vector3(0.0, 0.05, 0.0)
+	for i: int in 20:
+		await tree.physics_frame
+	assert_eq(player.status_effects.source_of("slow"), SeraField.SOURCE, "諾恩踩進去中緩速")
+	assert_eq(player.status_effects.source_of("poison"), "sera_field_poison", "也中毒（他身上是回血）")
+	# 射諾恩的照樣輪流（負面領域不佔順序）
+	var third: SeraVial = sera.fire()
+	assert_eq(third.source, ForestExplore.SERA_VIALS[1], "第三瓶射諾恩、輪到紅的那一瓶")
+	# 霧會散
+	for i: int in int(CombatTuning.num("sera.field_sec") * 60.0) + 10:
+		await tree.physics_frame
+	assert_false(is_instance_valid(field), "幾秒之後霧散掉")
+	# 附近沒有敵人：照常射諾恩
+	player.global_position = ForestMap.at(ForestMap.CAMP) + Vector3(0.0, 0.05, 0.0)
+	for e: Node in tree.get_nodes_in_group("enemies"):
+		(e as EnemyActor).global_position += Vector3(0.0, 0.0, 400.0)
+	await tree.physics_frame
+	var fourth: SeraVial = sera.fire()
+	assert_false(fourth.aim_point.is_finite(), "附近沒有敵人：照常射諾恩（%s）" % fourth.source)
+
+
 ## 營火（劇本的營火休息事件）：休息補滿血、之後從營火重來；第一次席菈講她被工坊趕出來的事，兩個回答；
 ## 講完解鎖連攜——向她要的煙霧彈多一份麻痺（鷹眼＋出手加速）。右上角可選的那一項打勾。
 func test_campfire_rest_tells_seras_past_and_unlocks_the_double_brew() -> void:

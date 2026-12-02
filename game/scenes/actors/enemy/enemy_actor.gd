@@ -12,6 +12,9 @@ var target: Node3D
 ## 空字串＝用設定裡的難度；設定改了即時套用
 var difficulty: String = ""
 var move_speed: float = 2.6
+## 被拖慢（席菈的負面領域，SeraField）：走路的速度乘上這個，還剩幾秒（slow_down）
+var slow_mult: float = 1.0
+var _slow_left: float = 0.0
 ## true＝只追諾恩（他倒下才找別人）。預設還是「最近的心跳」。小戰檢驗的第一個人與戰鬥場的每一個敵人會開：
 ## 都追最近的話，敵人圍著席菈打，諾恩站著不動也沒事。
 ## 硬撐中挨了幾下（只扣幾成的那種；統計與測試用）
@@ -106,6 +109,10 @@ func _physics_process(delta: float) -> void:
 	brain.may_attack = _may_attack()
 	if brain.tick(delta, dist):
 		_on_strike()
+	_slow_left = maxf(_slow_left - delta, 0.0)
+	if _slow_left <= 0.0:
+		slow_mult = 1.0
+	var speed: float = move_speed * slow_mult
 	if not _noticed and brain.state != EnemyBrain.State.IDLE and brain.state != EnemyBrain.State.DEAD:
 		_noticed = true
 		last_notice_sfx = notice_sfx()
@@ -119,7 +126,7 @@ func _physics_process(delta: float) -> void:
 			back = (_detour * 0.85 + back * 0.15).normalized()
 		if back.length() > 0.01:
 			_body.rotation.y = lerp_angle(_body.rotation.y, atan2(-back.x, -back.z), clampf(TURN_SPEED * delta, 0.0, 1.0))
-		horizontal = forward() * move_speed * RETURN_SPEED
+		horizontal = forward() * speed * RETURN_SPEED
 	elif brain.state == EnemyBrain.State.STRIKE:
 		horizontal = _on_strike_tick(delta)
 	elif brain.state == EnemyBrain.State.FLINCH:
@@ -128,17 +135,17 @@ func _physics_process(delta: float) -> void:
 		# 還沒輪到：停在出手距離外面一圈等；站得太近就慢慢退開
 		var ring: float = brain.attack_range + wait_ring
 		if dist > ring:
-			horizontal = forward() * move_speed
+			horizontal = forward() * speed
 		elif dist < ring - WAIT_SLACK:
-			horizontal = -forward() * move_speed * WAIT_BACK_SPEED
+			horizontal = -forward() * speed * WAIT_BACK_SPEED
 	elif brain.is_moving() and target != null and dist > brain.attack_range * 0.8:
-		horizontal = forward() * move_speed
+		horizontal = forward() * speed
 	velocity.x = horizontal.x
 	velocity.z = horizontal.z
 	velocity.y = 0.0 if is_on_floor() else velocity.y - 18.0 * delta
 	move_and_slide()
 	if brain.state == EnemyBrain.State.RETURN and _detour_left <= 0.0 and get_slide_collision_count() > 0 \
-			and Vector2(velocity.x, velocity.z).length() < move_speed * 0.3:
+			and Vector2(velocity.x, velocity.z).length() < speed * 0.3:
 		# 正面撞上東西停住了：沿著那一面往旁邊繞一下
 		var n: Vector3 = get_slide_collision(0).get_normal()
 		var side: Vector3 = Vector3(n.x, 0.0, n.z).cross(Vector3.UP).normalized()
@@ -147,6 +154,12 @@ func _physics_process(delta: float) -> void:
 	_after_move()
 	_update_look()
 	_update_brace(delta)
+
+
+## 這一段時間走得慢（mult＝平常的幾倍；同時被兩樣拖慢取慢的那一個）。seconds 秒後恢復（在霧裡每一幀刷新）
+func slow_down(mult: float, seconds: float) -> void:
+	slow_mult = minf(slow_mult, mult) if _slow_left > 0.0 else mult
+	_slow_left = maxf(_slow_left, seconds)
 
 
 func forward() -> Vector3:

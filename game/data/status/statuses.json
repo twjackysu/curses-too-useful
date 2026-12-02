@@ -127,6 +127,18 @@
 			"rate": 1.35,
 			"duration": 12.0
 		},
+		"sera_field": {
+			"_doc": "席菈往敵陣射的負面領域（SeraField）：諾恩走進那一團毒霧＝緩速＋中毒（→ 跑得快＋回血）。敵人在裡面掉血、變慢是 SeraField 自己算的（tuning.json 的 sera.field_*）",
+			"status": "slow",
+			"rate": 1.0,
+			"duration": 3.0,
+			"also": "sera_field_poison"
+		},
+		"sera_field_poison": {
+			"status": "poison",
+			"rate": 5.0,
+			"duration": 3.0
+		},
 		"sera_blind_smoke": {
 			"_doc": "按鍵向席菈要的【致盲煙霧彈】（劇本節點 3）：致盲 → 鷹眼（每一刀都算砍在破綻上）。color＝藥瓶與煙的顏色（沒寫是紫的）；smoke＝砸開時腳邊冒一圈煙；name＝玩家向她要的時候左上那一行寫的藥名（翻譯 key）；ask_bark＝要這一瓶時她回的那一句（沒寫是 BARK_SERA_ASK）；swap_bark＝玩家換成這一瓶、她撥一下藥匣時喊的那一句（沒寫就不喊）。",
 			"status": "blind",

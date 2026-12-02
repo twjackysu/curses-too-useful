@@ -97,6 +97,8 @@ signal pick_changed(source: String)
 signal fired(vial: SeraVial)
 ## 石化解除的那一刻
 signal unpetrified
+## 往敵陣射的負面領域砸開、冒出霧的那一刻（關卡接這個：第一次讓她喊一句）
+signal field_spawned(field: SeraField)
 
 var brain: SeraBrain = SeraBrain.new()
 ## 下一瓶射什麼（statuses.json 的來源）；關卡可以換（教學戰的第一瓶是她慌了拿錯的那一瓶）
@@ -104,6 +106,11 @@ var vial_source: String = VIAL_SOURCE
 ## 她自己射的藥照這個順序輪流（空的＝一直射 vial_source）。自由探索的時候關卡給兩種以上：每一瓶反轉成不一樣的增益
 var vial_cycle: PackedStringArray = []
 var _cycle_i: int = 0
+## 往敵陣射負面領域（劇本：「射向敵陣引爆負面領域」；D-320）：她自己射的每這麼多瓶裡有一瓶改射諾恩附近的敵人堆。
+## 0＝不射（教學戰、Boss 戰）；關卡照劇情開（自由探索之後＝tuning.json 的 sera.field_every）
+var field_every: int = 0
+var _auto_shots: int = 0
+var last_field: SeraField
 ## 玩家按鍵向她要的是哪一瓶（營火那段話之後關卡換成多調一份麻痺的那一瓶）
 var ask_source: String = ASK_SOURCE
 ## 可以要的第二瓶（關卡照劇情開：自由探索之後是【劇毒大紅水】）；空的＝只有 ask_source 那一瓶、換的按鍵沒作用
@@ -652,7 +659,14 @@ func switch_pick() -> bool:
 
 
 ## 擊發：從弩口生一瓶藥飛向諾恩。玩家要的那一瓶射按下去時選的那一瓶，她自己射的是 vial_source（有 vial_cycle 就輪到下一種）。
+## 開了負面領域（field_every）的話，她自己射的每 field_every 瓶有一瓶改射敵人堆（附近沒有敵人就照常射諾恩）。
 func fire() -> SeraVial:
+	if not _asked and field_every > 0:
+		_auto_shots += 1
+		if _auto_shots % field_every == 0:
+			var spot: Vector3 = field_spot()
+			if spot.is_finite():
+				return _launch_field(spot)
 	var vial: SeraVial = _launch((_asked_source if _asked_source != "" else ask_choice()) if _asked else vial_source)
 	if _asked:
 		slot_full = false
@@ -661,6 +675,48 @@ func fire() -> SeraVial:
 		vial_source = vial_cycle[_cycle_i]
 	_asked = false
 	return vial
+
+
+## 敵人堆在哪：離諾恩最近的那一隻（threat_range 內、活著的），跟牠 sera.field_cluster 公尺內的敵人平均起來的位置（地面）。沒有＝Vector3.INF
+func field_spot() -> Vector3:
+	var reach: float = CombatTuning.num("sera.threat_range", 12.0)
+	var alive: Array[EnemyActor] = []
+	var nearest: EnemyActor = null
+	for n: Node in get_tree().get_nodes_in_group("enemies"):
+		var e := n as EnemyActor
+		if e == null or e.health.is_dead():
+			continue
+		alive.append(e)
+		var d: float = e.global_position.distance_to(target.global_position)
+		if d <= reach and (nearest == null or d < nearest.global_position.distance_to(target.global_position)):
+			nearest = e
+	if nearest == null:
+		return Vector3.INF
+	var sum := Vector3.ZERO
+	var count: int = 0
+	for e: EnemyActor in alive:
+		if e.global_position.distance_to(nearest.global_position) <= CombatTuning.num("sera.field_cluster", 3.5):
+			sum += e.global_position
+			count += 1
+	var spot: Vector3 = sum / float(count)
+	spot.y = nearest.global_position.y
+	return spot
+
+
+## 往敵人堆射一瓶：砸開的地方冒出負面領域（SeraField）
+func _launch_field(spot: Vector3) -> SeraVial:
+	vials_fired += 1
+	var from: Vector3 = _crossbow.global_position if _crossbow != null else global_position + Vector3.UP * 1.2
+	var v: SeraVial = SeraVial.launch_at(get_parent(), from, spot + Vector3.UP * 0.15, CombatTuning.num("sera.vial_flight", 0.55))
+	v.source = SeraField.SOURCE
+	var parent: Node = get_parent()
+	v.shattered.connect(func() -> void:
+		last_field = SeraField.spawn(parent, spot)
+		field_spawned.emit(last_field))
+	last_vial = v
+	Sfx.play_at(self, "vial_shot", from, -5.0)
+	fired.emit(v)
+	return v
 
 
 ## 從弩口生一瓶 source 飛向諾恩

@@ -206,6 +206,7 @@ func _ready() -> void:
 	_build_swamp()
 	_build_glint()
 	sera.fired.connect(_on_sera_fired)
+	sera.field_spawned.connect(_on_sera_field)
 	# 連拍用（scripts/burst.sh，配 `--explore --at=x,z`）：`--burst-on=wolf|treant|mold` 那一種敵人第一次擺前兆的那一刻開始拍
 	# （加 `-run`＝第一次開始追人、`-kneel`＝第一次跪下、`-hit`＝第一次挨打、`-down`＝第一次有一隻倒下，例：`wolf-run`、`treant-hit`）；
 	# `--burst-on=chest` 進場 1.2 秒後打開詛咒寶箱、`--burst-on=camp` 在營火休息（第一次會開始對話）、
@@ -360,6 +361,8 @@ func _tick_sera(st: GameState, open: bool) -> void:
 		sera.vial_cycle = SERA_VIALS
 	if open:
 		sera.ask_extra = SERA_VIALS[1]
+		# 往敵陣射負面領域（D-320）：探索開放之後她自己射的每兩瓶有一瓶改射敵人堆
+		sera.field_every = int(CombatTuning.num("sera.field_every", 2))
 	if bool(st.get_flag(FLAG_DUO, false)):
 		sera.ask_source = DUO_SOURCE
 
@@ -367,6 +370,12 @@ func _tick_sera(st: GameState, open: bool) -> void:
 func _on_sera_fired(vial: SeraVial) -> void:
 	if vial.source == SERA_VIALS[1] and Game.session.state.grant_once("ch1.red_vial_bark"):
 		hud.show_bark(sera, "BARK_SERA_RED", 3.0, Sera.NAME_KEY)
+
+
+## 第一次往敵人堆射負面領域：她喊一句（給牠們的；你踩進去反而好）
+func _on_sera_field(_field: SeraField) -> void:
+	if Game.session.state.grant_once("ch1.sera_field_bark"):
+		hud.show_bark(sera, "BARK_SERA_FIELD", 3.4, Sera.NAME_KEY)
 
 
 # ---------------------------------------------------------------- 營火
