@@ -35,6 +35,10 @@ const BUILDINGS: Array[Array] = [
 	["MerchantHouse", 40.5, 1, 10.0, 6.0, 6.2, Color(0.9, 0.8, 0.68), Color(0.5, 0.22, 0.26), false],
 	["HouseS3", 51.0, 1, 9.0, 6.0, 6.6, Color(0.93, 0.87, 0.8), Color(0.6, 0.3, 0.18), true],
 ]
+## 後院的曬衣繩：兩根柱子的 x 與繩子的 z（東頭的柱子在小巷的盡頭，盾掛在那一頭）
+const LINE_WEST_X: float = 5.0
+const LINE_EAST_X: float = 13.6
+const LINE_Z: float = 14.2
 ## 西頭擋住街的那一棟（橫在街上）
 const WEST_END: Vector3 = Vector3(-14.0, 0, 0)
 ## 藥房後院的邊：西、東、南（北邊是藥房的背面）
@@ -455,27 +459,28 @@ func _build_yard() -> void:
 	_box(_root, "YardFenceS", Vector3(y.size.x, 1.4, 0.1), Vector3(y.get_center().x, 0.7, y.end.y), fence)
 	_box(_root, "YardFenceW", Vector3(0.1, 1.4, y.size.y), Vector3(y.position.x, 0.7, y.get_center().y), fence)
 	_box(_root, "YardFenceE", Vector3(0.1, 1.4, y.size.y - 2.5), Vector3(y.end.x, 0.7, y.position.y + 2.5 + (y.size.y - 2.5) * 0.5), fence)
-	for post_x: float in [4.0, 10.0]:
-		_box(_root, "LinePost%d" % int(post_x), Vector3(0.12, 2.2, 0.12), Vector3(post_x, 1.1, 14.2), fence)
+	# 曬衣繩從後院中間拉到小巷的盡頭：掛在東頭的盾從街上順著小巷看得到（劇本：走進街上就看得見曬衣繩上的方盾）
+	for post_x: float in [LINE_WEST_X, LINE_EAST_X]:
+		_box(_root, "LinePost%d" % int(post_x), Vector3(0.12, 2.2, 0.12), Vector3(post_x, 1.1, LINE_Z), fence)
 	var rope := MeshInstance3D.new()
 	rope.name = "DryingLine"
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = 0.012
 	cyl.bottom_radius = 0.012
-	cyl.height = 6.0
+	cyl.height = LINE_EAST_X - LINE_WEST_X
 	var rope_mat := StandardMaterial3D.new()
 	rope_mat.albedo_color = Color(0.78, 0.72, 0.6)
 	cyl.material = rope_mat
 	rope.mesh = cyl
 	rope.rotation_degrees.z = 90.0
-	rope.position = Vector3(7.0, 2.05, 14.2)
+	rope.position = Vector3((LINE_WEST_X + LINE_EAST_X) * 0.5, 2.05, LINE_Z)
 	_root.add_child(rope)
 	# 晾著的布（兩塊）
 	for i: int in 2:
 		var cloth := StandardMaterial3D.new()
 		cloth.albedo_color = [Color(0.92, 0.9, 0.84), Color(0.55, 0.68, 0.82)][i]
 		cloth.cull_mode = BaseMaterial3D.CULL_DISABLED
-		_box(_root, "Laundry%d" % i, Vector3(0.9, 0.8, 0.02), Vector3(4.9 + 1.2 * float(i), 1.62, 14.2), cloth)
+		_box(_root, "Laundry%d" % i, Vector3(0.9, 0.8, 0.02), Vector3(LINE_WEST_X + 1.0 + 1.2 * float(i), 1.62, LINE_Z), cloth)
 	_prop("quaternius/Barrel", Vector3(2.0, 0, 10.2), 0.0)
 	_prop("quaternius/Barrel", Vector3(2.8, 0, 10.0), 40.0)
 	_prop("quaternius/Crate_Wooden", Vector3(12.6, 0, 16.4), 15.0)

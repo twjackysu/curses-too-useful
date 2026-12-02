@@ -377,6 +377,48 @@ func test_shield_on_the_drying_line_iou_or_take_then_the_reward() -> void:
 	assert_false(level.uncle_use.enabled, "謝過了")
 
 
+func test_walking_in_you_hear_the_cellar_and_see_the_shield_down_the_alley() -> void:
+	_new_game_at_town()
+	var level: TownStreet = _load_level()
+	await _frames(2)
+	# 地下室翻箱倒櫃：從麵攤旁邊的木門發出來，從公會門口聽得到（max_distance 之內）
+	assert_not_null(level.rummage, "地下室有聲音")
+	assert_eq(Ambience.sfx_of(level.rummage), TownStreet.RUMMAGE_SFX)
+	assert_true(level.rummage.global_position.distance_to(TownScenery.CELLAR_DOOR) < 1.0, "從木門發出來")
+	assert_true(level.rummage.global_position.distance_to(_player().global_position) < level.rummage.max_distance, "一走出公會就聽得到")
+	# 木門被底下撞得跳一下
+	assert_not_null(level.cellar_door)
+	var rest: float = level.cellar_door.rotation_degrees.x
+	var moved: float = 0.0
+	for i: int in 200:
+		await tree.physics_frame
+		moved = maxf(moved, absf(level.cellar_door.rotation_degrees.x - rest))
+	assert_true(moved > 2.0, "木門跳了一下（%.1f°）" % moved)
+	# 盾：掛在小巷的盡頭，從街上順著小巷看得到（中間沒有房子擋）
+	var from: Vector3 = Vector3(TownStreet.SHIELD_POS.x + 0.4, 1.6, -2.0)
+	var space: PhysicsDirectSpaceState3D = level.get_world_3d().direct_space_state
+	var ray := PhysicsRayQueryParameters3D.create(from, TownStreet.SHIELD_POS)
+	ray.collision_mask = 1
+	assert_true(space.intersect_ray(ray).is_empty(), "從街上看得到盾（沒有牆擋）")
+	assert_true(TownScenery.is_walkable(Vector3(TownStreet.SHIELD_POS.x, 0, 8.0)), "盾在小巷那一條上")
+	# 還沒去看：盾面一閃一閃
+	var lit: bool = false
+	for i: int in int(TownStreet.SHIELD_GLINT_EVERY * 60.0) + 5:
+		await tree.physics_frame
+		lit = lit or level.shield_glint.visible
+	assert_true(lit, "盾面閃了一下")
+	# 地下室解決了：聲音停、門不再跳
+	level._finish_cellar("lamp")
+	await _frames(2)
+	assert_true(level.rummage == null, "解決了就安靜")
+	assert_true(is_equal_approx(level.cellar_door.rotation_degrees.x, rest))
+	# 看過盾：不再閃
+	level.check_shield()
+	_finish_dialogue(0)
+	await _frames(int(TownStreet.SHIELD_GLINT_EVERY * 60.0) + 5)
+	assert_false(level.shield_glint.visible, "看過就不閃")
+
+
 func test_shield_iou_keeps_it_hanging() -> void:
 	_new_game_at_town()
 	var s: GameSession = _session()

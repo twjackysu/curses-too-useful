@@ -12,6 +12,7 @@
   敵人的叫聲：wolf_growl／wolf_yelp、treant_groan／treant_fall、slime_hop／slime_splat（發現諾恩、倒下；史萊姆是撲過來）
 - 祭壇：altar_air（整片）、boss_theme（Boss 戰配樂）、golem_roar、gaze_charge／gaze_beam、golem_slam、
   core_glow、stone_deflect、core_shatter、core_land、stone_peel（席菈的石殼剝落）
+- 賒帳街：cellar_rummage（麵攤地下室翻箱倒櫃，從木門發出來的循環）、cork_pop（暖泥塞的瓶塞彈開）
 - 公會：hall_murmur（人聲）、guild_theme（大廳的配樂）、crystal_alarm、crowd_laugh、door_creak／door_shut、chapter_end_theme（「第一章　完」）
 - 介面與漫符：ui_tick、title_theme（標題配樂）、manga_shock／manga_sparkle／manga_drop／manga_question
 - 循環的（環境音、配樂）頭尾交叉淡化，Ambience 設成整段循環；bell() 只給配樂裡的鐘聲用。
@@ -851,6 +852,62 @@ def swamp_bubble(seconds=8.0, seed=223):
     looped = _loop_crossfade(out, n, fade)
     peak = max(abs(v) for v in looped) or 1.0
     return [v / peak * 0.7 for v in looped]
+
+
+def cellar_rummage(seconds=7.0, seed=233):
+    """麵攤地下室（可循環 7 秒；從地下室的木門發出來）：底下有東西在翻箱倒櫃——木箱被拖的刮聲、
+    幾下悶悶的撞擊、鍋蓋或鐵管被碰到的「噹」、一串小東西滾落；中間停一下（約 1.2 秒）再接著翻。
+    隔著一層木門與地板：整段低通（悶的）。頭尾交叉淡化。"""
+    rng = random.Random(seed)
+    n = int(seconds * RATE)
+    fade = int(0.6 * RATE)
+    total = n + fade
+    out = [0.0] * total
+    t = 0.1
+    k = 0
+    while t < total / RATE - 0.5:
+        if 3.1 < t < 4.3:
+            # 安靜一下（屏住呼吸似的）再翻
+            t = 4.3
+            continue
+        r = rng.random()
+        if r < 0.32:
+            _mix_at(out, t, thump(0.3, rng.uniform(110, 170), 48, crack=0.3, seed=seed + k), rng.uniform(0.5, 0.8))
+            t += rng.uniform(0.18, 0.4)
+        elif r < 0.55:
+            _mix_at(out, t, scrape(rng.uniform(0.35, 0.6), seed=seed + 40 + k), 0.55)
+            t += rng.uniform(0.3, 0.55)
+        elif r < 0.72:
+            _mix_at(out, t, clang(0.6, seed=seed + 80 + k), rng.uniform(0.22, 0.34))
+            t += rng.uniform(0.35, 0.6)
+        else:
+            # 一串小東西（瓶蓋、木塊）滾落：四五下很快的小撞擊
+            for j in range(rng.randint(3, 5)):
+                _mix_at(out, t + 0.06 * j, thump(0.08, rng.uniform(300, 420), 160, crack=0.6, seed=seed + 120 + k * 7 + j), 0.22)
+            t += rng.uniform(0.35, 0.5)
+        k += 1
+    out = onepole_lp(onepole_lp(out, 1400), 1800)
+    looped = _loop_crossfade(out, n, fade)
+    peak = max(abs(v) for v in looped) or 1.0
+    return [v / peak * 0.7 for v in looped]
+
+
+def cork_pop(seconds=0.35, seed=239):
+    """瓶塞彈開（暖泥塞、席菈手心一暖）：一聲短短的「啵」（往上滑的正弦＋一點氣聲），尾巴一點點玻璃的共鳴。"""
+    rng = random.Random(seed)
+    n = int(seconds * RATE)
+    air = hp(noise(n, rng), 1800)
+    out = []
+    ph = 0.0
+    for i in range(n):
+        t = i / RATE
+        f = 380.0 + 1400.0 * min(t / 0.03, 1.0)
+        ph += 2 * math.pi * f / RATE
+        env = min(1.0, t / 0.002) * math.exp(-t * 38)
+        ring = 0.12 * math.exp(-t * 14) * math.sin(2 * math.pi * 2350 * t)
+        out.append(0.8 * env * math.sin(ph) + 0.35 * air[i] * math.exp(-t * 70) + ring)
+    peak = max(abs(v) for v in out) or 1.0
+    return [v / peak * 0.8 for v in out]
 
 
 def campfire_crackle(seconds=6.0, seed=227):
@@ -1828,6 +1885,8 @@ def main():
         write("swamp_bubble", swamp_bubble()),
         write("campfire_crackle", campfire_crackle()),
         write("vent_hiss", vent_hiss()),
+        write("cellar_rummage", cellar_rummage()),
+        write("cork_pop", cork_pop()),
         write("mushroom_pick", mushroom_pick()),
         write("fruit_bite", fruit_bite()),
         write("web_stick", web_stick()),

@@ -113,8 +113,16 @@ const FLAG_SHIELD_DONE: String = "ch1.shield_done"
 const FLAG_SHIELD_PAID: String = "ch1.shield_paid"
 const SHIELD_REWARD: int = 3
 const SHIELD_ITEM: String = "rusty_shield"
-## 曬衣繩上的盾（翻過來掛著、綁帶朝外）
-const SHIELD_POS: Vector3 = Vector3(8.6, 1.45, 14.2)
+## 曬衣繩上的盾（翻過來掛著、綁帶朝外）：掛在繩子東頭、小巷的盡頭——從街上順著小巷看得到
+const SHIELD_POS: Vector3 = Vector3(11.7, 1.45, TownScenery.LINE_Z)
+## 盾面上一閃一閃的亮光（還沒去看之前）：大小（m）、多久閃一次（秒）
+const SHIELD_GLINT_SIZE: float = 0.55
+const SHIELD_GLINT_EVERY: float = 2.6
+## 地下室翻箱倒櫃的聲音（從麵攤旁邊的木門發出來；地下室解決了就停）：dB、unit_size；木門被底下撞得跳一下的角度
+const RUMMAGE_SFX: String = "cellar_rummage"
+const RUMMAGE_DB: float = -4.0
+const RUMMAGE_UNIT: float = 6.0
+const DOOR_JOLT_DEG: float = 7.0
 const SLIP_LINES: PackedStringArray = ["AZHAN_SLIP_LINE_1", "AZHAN_SLIP_LINE_2", "AZHAN_SLIP_LINE_3"]
 ## 佈告一：麵攤攤主（湯沒煮開）→ 地下室的三團黴泥縮在鐵網後面抱著暖管：
 ## 提燈（lamp）：一次引一團爬出來、砍掉；切熱水管（barrel）：第一次轉錯（樓上的茶杯冒泡）、再轉一次全部滾進空酒桶、蓋上
@@ -191,6 +199,13 @@ var uncle: Npc
 var uncle_use: Interactable
 var shield: Node3D
 var shield_use: Interactable
+var shield_glint: MeshInstance3D
+var _glint_t: float = 0.0
+var rummage: AudioStreamPlayer3D
+var cellar_door: Node3D
+var _door_rest_deg: float = 0.0
+var _door_jolt_in: float = 1.0
+var _door_jolt_t: float = -1.0
 var slip_note: PaperNote
 var list_note: PaperNote
 var ring_prop: Node3D
@@ -248,6 +263,12 @@ func _ready() -> void:
 	_mark("Pharmacy", TownScenery.PHARMACY_COUNTER + Vector3(0, 0, -1.4))
 	_mark("EastGate", Vector3(TownScenery.GATE_X, 0, 0))
 	_mark("GuildDoor", TownScenery.GUILD_DOOR + Vector3(0, 0, 1.0))
+	# 地下室還有東西：走進街上就聽得到底下翻箱倒櫃、木門被撞得一跳一跳
+	cellar_door = get_node_or_null("Scenery/CellarDoor") as Node3D
+	if cellar_door != null:
+		_door_rest_deg = cellar_door.rotation_degrees.x
+	if not is_return() and not _flag(FLAG_CELLAR_DONE):
+		rummage = Ambience.play_at(self, RUMMAGE_SFX, TownScenery.CELLAR_DOOR + Vector3(0, 0.4, 0.6), RUMMAGE_DB, RUMMAGE_UNIT, "CellarRummage")
 	_player.collision_mask |= GuildScenery.PEOPLE_LAYER
 	_player.peaceful = true
 	_player.global_position = RETURN_ENTRANCE if is_return() else ENTRANCE
@@ -403,6 +424,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_player.global_position = TownScenery.keep_inside(_player.global_position)
 	_tick_board(delta)
+	_tick_street(delta)
 	match stage():
 		STAGE_BASKET:
 			if _player.global_position.distance_to(TownScenery.PHARMACY_COUNTER + Vector3(0, 0.05, -1.2)) < PHARMACY_TALK_DIST:
@@ -794,22 +816,62 @@ func _refresh_interactables() -> void:
 	shield.visible = str(Game.session.state.get_flag(FLAG_SHIELD, "")) != "taken"
 
 
-## 曬衣繩上的生鏽鐵盾：方的、生鏽的鐵板，翻過來掛著——兩條皮綁帶在朝外的那一面（拿盾的人是把東西托在前面送來的）
+## 曬衣繩上的生鏽鐵盾：方的鐵板（一圈鐵框、四角的鉚釘、幾道往下流的鏽痕），翻過來掛著——兩條皮綁帶在朝外的那一面
+## （拿盾的人是把東西托在前面送來的）。還沒去看之前，盾面上一閃一閃（ShieldGlint：漫符的閃亮，從街上順著小巷看得到）
 func _build_shield() -> Node3D:
 	var root := Node3D.new()
 	root.name = "RustyShield"
 	root.position = SHIELD_POS
-	var rust := StandardMaterial3D.new()
-	rust.albedo_color = Color(0.5, 0.33, 0.24)
-	rust.metallic = 0.4
-	rust.roughness = 0.85
+	var iron := StandardMaterial3D.new()
+	iron.albedo_color = Color(0.56, 0.5, 0.46)
+	iron.metallic = 0.55
+	iron.roughness = 0.6
 	var plate := MeshInstance3D.new()
 	plate.name = "Plate"
 	var box := BoxMesh.new()
 	box.size = Vector3(0.62, 0.74, 0.05)
-	box.material = rust
+	box.material = iron
 	plate.mesh = box
 	root.add_child(plate)
+	var frame := StandardMaterial3D.new()
+	frame.albedo_color = Color(0.3, 0.27, 0.26)
+	frame.metallic = 0.6
+	frame.roughness = 0.5
+	# 一圈鐵框（兩面都看得到：比鐵板厚一點）
+	for edge: Array in [[Vector3(0.66, 0.06, 0.07), Vector3(0, 0.37, 0)], [Vector3(0.66, 0.06, 0.07), Vector3(0, -0.37, 0)],
+			[Vector3(0.06, 0.74, 0.07), Vector3(0.31, 0, 0)], [Vector3(0.06, 0.74, 0.07), Vector3(-0.31, 0, 0)]]:
+		var e := MeshInstance3D.new()
+		var eb := BoxMesh.new()
+		eb.size = edge[0] as Vector3
+		eb.material = frame
+		e.mesh = eb
+		e.position = edge[1] as Vector3
+		root.add_child(e)
+	var rivet_mesh := SphereMesh.new()
+	rivet_mesh.radius = 0.022
+	rivet_mesh.height = 0.044
+	rivet_mesh.material = frame
+	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+		for face: float in [-1.0, 1.0]:
+			var r := MeshInstance3D.new()
+			r.mesh = rivet_mesh
+			r.position = Vector3(0.24 * corner.x, 0.29 * corner.y, 0.03 * face)
+			root.add_child(r)
+	# 鏽：正面（朝院子、平常拿著時朝外的那一面）從上緣往下流的三道橘褐色；
+	# 朝街的這一面（綁帶那一面）只有角落幾塊鏽斑（不然跟綁帶疊成一個井字）
+	var rust := StandardMaterial3D.new()
+	rust.albedo_color = Color(0.62, 0.3, 0.14)
+	rust.roughness = 0.95
+	for spot: Array in [[Vector3(0.07, 0.22, 0.004), Vector3(-0.16, 0.2, 0.027)], [Vector3(0.09, 0.32, 0.004), Vector3(0.01, 0.15, 0.027)],
+			[Vector3(0.06, 0.26, 0.004), Vector3(0.18, 0.1, 0.027)],
+			[Vector3(0.12, 0.08, 0.004), Vector3(-0.2, -0.27, -0.027)], [Vector3(0.08, 0.1, 0.004), Vector3(0.21, 0.26, -0.027)]]:
+		var streak := MeshInstance3D.new()
+		var sb2 := BoxMesh.new()
+		sb2.size = spot[0] as Vector3
+		sb2.material = rust
+		streak.mesh = sb2
+		streak.position = spot[1] as Vector3
+		root.add_child(streak)
 	var leather := StandardMaterial3D.new()
 	leather.albedo_color = Color(0.32, 0.2, 0.12)
 	for i: int in 2:
@@ -829,7 +891,55 @@ func _build_shield() -> Node3D:
 	hook.mesh = hm
 	hook.position = Vector3(0, 0.48, 0)
 	root.add_child(hook)
+	shield_glint = MeshInstance3D.new()
+	shield_glint.name = "ShieldGlint"
+	var q := QuadMesh.new()
+	q.size = Vector2(SHIELD_GLINT_SIZE, SHIELD_GLINT_SIZE)
+	shield_glint.mesh = q
+	var gm := ShaderMaterial.new()
+	gm.shader = load("res://src/world/manga_mark.gdshader") as Shader
+	gm.set_shader_parameter("kind", MangaMark.KINDS.find("sparkle"))
+	gm.set_shader_parameter("alpha", 0.0)
+	gm.set_shader_parameter("pull", 0.4)
+	gm.render_priority = 2
+	shield_glint.material_override = gm
+	shield_glint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shield_glint.position = Vector3(0.16, 0.2, -0.08)
+	root.add_child(shield_glint)
 	return root
+
+
+## 街上（不在地下室）每一幀：盾面的閃光、地下室的木門被撞得一跳一跳
+func _tick_street(delta: float) -> void:
+	if shield_glint != null:
+		var on: bool = shield.visible and shield_use != null and shield_use.enabled and not Game.is_in_dialogue()
+		_glint_t = fmod(_glint_t + delta, SHIELD_GLINT_EVERY)
+		# 一次閃 0.7 秒：彈出來、停一下、淡掉
+		var a: float = 0.0
+		if on and _glint_t < 0.7:
+			a = sin(_glint_t / 0.7 * PI)
+		var gm: ShaderMaterial = shield_glint.material_override as ShaderMaterial
+		gm.set_shader_parameter("alpha", a)
+		gm.set_shader_parameter("age", _glint_t)
+		shield_glint.visible = a > 0.01
+		shield_glint.scale = Vector3.ONE * (0.6 + 0.4 * a)
+	if cellar_door == null:
+		return
+	if rummage == null:
+		cellar_door.rotation_degrees.x = _door_rest_deg
+		return
+	if _door_jolt_t >= 0.0:
+		_door_jolt_t += delta
+		var k: float = _door_jolt_t / 0.28
+		cellar_door.rotation_degrees.x = _door_rest_deg + DOOR_JOLT_DEG * sin(clampf(k, 0.0, 1.0) * PI) * (1.0 - 0.5 * k)
+		if k >= 1.0:
+			_door_jolt_t = -1.0
+			cellar_door.rotation_degrees.x = _door_rest_deg
+		return
+	_door_jolt_in -= delta
+	if _door_jolt_in <= 0.0:
+		_door_jolt_t = 0.0
+		_door_jolt_in = randf_range(0.7, 2.4)
 
 
 ## 街上的佈告欄：兩張佈告拿到眼前（離開或過幾秒收起來）
@@ -1165,6 +1275,9 @@ func _tick_cellar(delta: float) -> void:
 
 
 func _finish_cellar(way: String) -> void:
+	if rummage != null and is_instance_valid(rummage):
+		rummage.queue_free()
+	rummage = null
 	Game.session.set_flag(FLAG_CELLAR_WAY, way)
 	Game.session.set_flag(FLAG_CELLAR_DONE, true)
 	Game.session.autosave()
