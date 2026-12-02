@@ -24,6 +24,13 @@ const SMOKE_FADE_IN: float = 0.2
 ## 離地面（或任何東西）這麼近的部分就淡掉
 const SMOKE_FADE_GROUND: float = 0.35
 const SMOKE_Y: float = SMOKE_SIZE * 0.6 * 0.5 + 0.02
+## 每一團大小、轉的角度、深淺不一樣（D-320：以前每一團一模一樣）
+const SMOKE_SCALE_RANGE: Vector2 = Vector2(0.75, 1.2)
+const SMOKE_SPIN: float = 40.0
+const SMOKE_SHADE: float = 0.8
+## 靠鏡頭那一側的煙淡掉（D-320：長大之後鏡頭前面那幾團蓋到諾恩的腰）：離鏡頭比諾恩近 SMOKE_NEAR_FADE.x 公尺以上的地方全透明、
+## 近 .y 公尺以內照常（中間慢慢淡）。兩旁與後面的照常，看起來還是一圈煙圍著他
+const SMOKE_NEAR_FADE: Vector2 = Vector2(1.5, 0.35)
 ## 禁藥：藥水輪流變的顏色、變一輪要幾秒；拋多高、飛的時間是平常的幾倍；繞著轉的光點幾顆、多遠、一秒轉幾圈；砸中的光環擴到多大
 const FORBIDDEN: String = "forbidden"
 const FORBIDDEN_COLORS: Array[Color] = [Color(1.0, 0.3, 0.8), Color(0.62, 0.36, 1.0), Color(1.0, 0.8, 0.32)]
@@ -323,13 +330,32 @@ func _smoke_ring() -> CPUParticles3D:
 	grow.add_point(Vector2(0.0, SMOKE_GROW.x), 0.0, 1.6)
 	grow.add_point(Vector2(1.0, SMOKE_GROW.y), 0.4, 0.0)
 	p.scale_amount_curve = grow
+	p.scale_amount_min = SMOKE_SCALE_RANGE.x
+	p.scale_amount_max = SMOKE_SCALE_RANGE.y
+	p.angle_min = 0.0
+	p.angle_max = 360.0
+	p.angular_velocity_min = -SMOKE_SPIN
+	p.angular_velocity_max = SMOKE_SPIN
+	var shade := Gradient.new()
+	shade.colors = PackedColorArray([Color(SMOKE_SHADE, SMOKE_SHADE, SMOKE_SHADE), Color.WHITE])
+	p.color_initial_ramp = shade
 	var quad := QuadMesh.new()
 	quad.size = Vector2(SMOKE_SIZE, SMOKE_SIZE)
-	var mat: StandardMaterial3D = ParticleLook.material(liquid.lerp(Color.WHITE, 0.35))
+	# 一團一團的雲（不是圓點）、照粒子的角度轉：每一團的輪廓不一樣
+	var mat: StandardMaterial3D = ParticleLook.material(liquid.lerp(Color.WHITE, 0.35), false, BaseMaterial3D.BILLBOARD_PARTICLES)
+	mat.albedo_texture = ParticleLook.puff()
 	mat.billboard_keep_scale = true
 	# 長大之後下半團會插進地面：碰到地面的地方淡掉（soft particles），不然看得到一條平的邊
 	mat.proximity_fade_enabled = true
 	mat.proximity_fade_distance = SMOKE_FADE_GROUND
+	# 靠鏡頭那一側淡掉（不蓋住諾恩）：照砸開這一刻鏡頭離他多遠
+	var cam: Camera3D = get_viewport().get_camera_3d() if is_inside_tree() else null
+	if cam != null and target != null and is_instance_valid(target):
+		var d: float = cam.global_position.distance_to(target.global_position + Vector3.UP * 0.6)
+		if d > SMOKE_NEAR_FADE.x + 0.5:
+			mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+			mat.distance_fade_min_distance = d - SMOKE_NEAR_FADE.x
+			mat.distance_fade_max_distance = d - SMOKE_NEAR_FADE.y
 	quad.material = mat
 	p.mesh = quad
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

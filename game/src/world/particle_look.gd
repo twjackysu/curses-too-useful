@@ -4,10 +4,18 @@ extends RefCounted
 ## 沒有貼圖的 QuadMesh 粒子是硬邊方塊，一眼就看得出是方形面片（第 13 輪在倒地粉塵發現）。
 ## - soft_dot()：中心白、往外慢慢透明——雪粉、灰粉、石粉、化灰的灰燼。
 ## - hot_dot()：中心一小塊全亮、邊緣很快淡掉——火星；搭配加法混色，疊在一起會更亮（有 glow 時會發光）。
-## 貼圖只建一次、大家共用（32×32，很小）。
+## - puff()：一團一團鼓起來的雲（幾個軟圓疊在一起、邊緣不規則）——煙霧彈的煙；配 BILLBOARD_PARTICLES＋隨機角度，每一團長得不一樣。
+## 貼圖只建一次、大家共用（32×32，很小；puff 64×64）。
 
 static var _soft: GradientTexture2D
 static var _hot: GradientTexture2D
+static var _puff: ImageTexture
+## puff 的幾個軟圓：(中心 x, 中心 y, 半徑, 濃淡)，以貼圖寬為 1；中間一團大的、旁邊幾團小的鼓出來。
+## 疊法是「機率的或」（1 − Π(1 − 每一團)）：重疊的地方慢慢變濃、不會一顆一顆分開（D-320：第一版取最大值，看起來像一串泡泡）
+const PUFF_LOBES: Array[Vector4] = [Vector4(0.5, 0.52, 0.3, 1.0), Vector4(0.32, 0.44, 0.2, 0.9), Vector4(0.67, 0.4, 0.21, 0.95),
+	Vector4(0.4, 0.69, 0.19, 0.8), Vector4(0.68, 0.66, 0.18, 0.85), Vector4(0.52, 0.28, 0.18, 0.8), Vector4(0.27, 0.62, 0.14, 0.6)]
+const PUFF_PEAK: float = 0.7
+const PUFF_SOFT: float = 0.8
 
 
 static func soft_dot() -> GradientTexture2D:
@@ -20,6 +28,22 @@ static func hot_dot() -> GradientTexture2D:
 	if _hot == null:
 		_hot = _radial([[0.0, 1.0], [0.3, 0.9], [0.65, 0.25], [1.0, 0.0]])
 	return _hot
+
+
+static func puff() -> ImageTexture:
+	if _puff == null:
+		var size: int = 64
+		var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+		for y: int in size:
+			for x: int in size:
+				var uv := Vector2((float(x) + 0.5) / float(size), (float(y) + 0.5) / float(size))
+				var clear: float = 1.0
+				for lobe: Vector4 in PUFF_LOBES:
+					var k: float = clampf(1.0 - uv.distance_to(Vector2(lobe.x, lobe.y)) / lobe.z, 0.0, 1.0)
+					clear *= 1.0 - PUFF_PEAK * lobe.w * pow(k * k * (3.0 - 2.0 * k), PUFF_SOFT)
+				img.set_pixel(x, y, Color(1, 1, 1, 1.0 - clear))
+		_puff = ImageTexture.create_from_image(img)
+	return _puff
 
 
 ## 粒子面片的材質：不受光、面向鏡頭、帶 alpha、吃粒子的顏色漸層。

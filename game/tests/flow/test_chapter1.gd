@@ -714,6 +714,14 @@ func test_norn_can_ask_sera_for_a_blinding_smoke_vial() -> void:
 		assert_true(smat.billboard_keep_scale and vial.smoke.scale_amount_curve.sample(1.0) > vial.smoke.scale_amount_curve.sample(0.0) * 1.5,
 			"每一團邊滾邊變大（看板材質要留粒子的縮放）")
 		assert_true(smat.proximity_fade_enabled, "插進地面的地方淡掉（沒有一條平的邊）")
+		assert_true(smat.albedo_texture == ParticleLook.puff() and smat.billboard_mode == BaseMaterial3D.BILLBOARD_PARTICLES
+			and vial.smoke.angle_max - vial.smoke.angle_min >= 180.0 and vial.smoke.scale_amount_max > vial.smoke.scale_amount_min * 1.3
+			and vial.smoke.color_initial_ramp != null,
+			"每一團是一朵一朵的雲、轉的角度、大小、深淺都不一樣")
+		var cam_d: float = level.get_viewport().get_camera_3d().global_position.distance_to(player.global_position + Vector3.UP * 0.6)
+		assert_true(smat.distance_fade_mode == BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+			and smat.distance_fade_max_distance < cam_d - 0.2 and smat.distance_fade_min_distance < smat.distance_fade_max_distance - 0.8,
+			"靠鏡頭那一側淡掉、不蓋住他（鏡頭離他 %.1f m，%.1f～%.1f m 之間淡掉）" % [cam_d, smat.distance_fade_min_distance, smat.distance_fade_max_distance])
 		assert_eq(vial.smoke.color_ramp.get_color(0).a, 0.0, "剛冒出來還貼在他腳邊時是透明的（不蓋到小腿）")
 	assert_true(player.reversal_cue.is_playing(), "反轉的回饋自己播了")
 	for i: int in 3:
