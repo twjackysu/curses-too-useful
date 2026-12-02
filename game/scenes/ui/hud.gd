@@ -72,6 +72,10 @@ const CENTER_SLIDE_SPEED: float = 1400.0
 const TALK_LIFT_GAP: float = 18.0
 const TALK_LIFT_SPEED: float = 1200.0
 var _center_y: float = 0.0
+## 中間那兩行字改放在畫面下方（關卡設）：祭壇的 Boss 戰——魔像站在畫面正中間，放在中間偏上會整條蓋在牠的上半身，
+## 光環、狂暴、凝視的說明偏偏是要看牠的時候（D-319）。下方：比互動提示（離底邊 150）再低，左下的狀態列與生命條在它左邊
+var center_low: bool = false
+const CENTER_LOW_GAP: float = 44.0
 var _center_tween: Tween
 var _text_back: StyleBoxFlat  # 中央兩行字與左上目標共用的暗底
 ## 第二行比第一行晚出現幾秒
@@ -759,7 +763,10 @@ func show_center_lines(key1: String, key2: String, seconds: float = 4.0, line1_c
 		l.text = text
 	_center.reset_size()
 	_center.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
-	_center.position.y -= 150.0
+	if center_low:
+		_center.position.y = _center.get_parent_area_size().y - _center.size.y - CENTER_LOW_GAP
+	else:
+		_center.position.y -= 150.0
 	_center_y = _center.position.y
 	_center.queue_redraw()
 	if _center_tween != null:
@@ -772,6 +779,11 @@ func show_center_lines(key1: String, key2: String, seconds: float = 4.0, line1_c
 
 
 ## 中間兩行字現在的內容（測試用；沒顯示時是空的）
+## 中間那兩行字的位置（測試用）
+func center_rect() -> Rect2:
+	return _center.get_global_rect()
+
+
 ## 中間那兩行字馬上收掉（收尾的鏡頭：畫面中間要乾淨）
 func hide_center_lines() -> void:
 	if _center_tween != null:

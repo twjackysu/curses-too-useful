@@ -152,6 +152,8 @@ static func skip_to_altar(session: GameSession) -> void:
 
 func _ready() -> void:
 	_rng.seed = 20261116
+	# 光環、狂暴、凝視的說明放在畫面下方：放在中間會蓋住站在畫面正中間的魔像（D-319）
+	_hud.center_low = true
 	var args: Dictionary = Game.level_args()
 	if Game.session.in_story() and not stage() in STAGES:
 		skip_to_altar(Game.session)

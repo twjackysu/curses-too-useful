@@ -205,6 +205,13 @@ func test_arriving_finds_leos_party_down_then_the_golem_wakes_and_its_plague_fee
 	assert_eq(player.status_effects.source_of("plague"), "plague_aura", "走進光環：疫病上身")
 	assert_true(player.status_effects.attack_speed() > 1.4 and player.status_effects.damage_dealt_scale() > 1.4, "對諾恩是全能力提升")
 	assert_eq(hud.center_lines(), PackedStringArray(["CH1_AURA_LINE1", "CH1_AURA_LINE2"]), "畫面中間寫反轉成什麼")
+	var view: Vector2 = hud.get_viewport().get_visible_rect().size
+	var lines: Rect2 = hud.center_rect()
+	assert_true(lines.position.y > view.y * 0.6 and lines.end.y < view.y, "那兩行放在畫面下方（%.0f～%.0f／%.0f）：放在中間會蓋住魔像" % [lines.position.y, lines.end.y, view.y])
+	var cam: Camera3D = level.get_viewport().get_camera_3d()
+	var chest: Vector3 = golem.global_position + Vector3.UP * 2.4
+	if cam != null and not cam.is_position_behind(chest):
+		assert_false(lines.has_point(cam.unproject_position(chest)), "不蓋在魔像的胸口上")
 	assert_true(hud.bark_keys().has("BARK_LEO_AURA"), "雷歐看傻了")
 	await _frames(60)
 	assert_true(player.health.hp > 44.0, "一秒回了 %.1f 點血" % (player.health.hp - 40.0))

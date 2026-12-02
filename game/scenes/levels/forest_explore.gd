@@ -207,7 +207,7 @@ func _ready() -> void:
 	_build_glint()
 	sera.fired.connect(_on_sera_fired)
 	# 連拍用（scripts/burst.sh，配 `--explore --at=x,z`）：`--burst-on=wolf|treant|mold` 那一種敵人第一次擺前兆的那一刻開始拍
-	# （加 `-run`＝第一次開始追人、`-kneel`＝第一次跪下、`-hit`＝第一次挨打，例：`wolf-run`、`treant-hit`）；
+	# （加 `-run`＝第一次開始追人、`-kneel`＝第一次跪下、`-hit`＝第一次挨打、`-down`＝第一次有一隻倒下，例：`wolf-run`、`treant-hit`）；
 	# `--burst-on=chest` 進場 1.2 秒後打開詛咒寶箱、`--burst-on=camp` 在營火休息（第一次會開始對話）、
 	# `--burst-on=fruit` 吃最近的那一叢野果、`--burst-on=web` 諾恩被放到最近的那一張網上（撞破），從那一刻開始拍
 	_burst_on = str(Game.level_args().get("burst-on", ""))
@@ -797,7 +797,7 @@ func pack_alive(pack_id: String) -> int:
 
 func _tick_packs() -> void:
 	if _burst_on.get_slice("-", 0) in ["wolf", "treant", "mold"]:
-		# 「-run」＝第一次開始追人（跑起來）、「-kneel」＝第一次跪下、「-hit」＝第一次挨打的那一刻；沒有後綴＝第一次擺前兆
+		# 「-run」＝第一次開始追人（跑起來）、「-kneel」＝第一次跪下、「-hit」＝第一次挨打、「-down」＝第一次有一隻倒下；沒有後綴＝第一次擺前兆
 		var kind: String = _burst_on.get_slice("-", 0)
 		var want: EnemyBrain.State = EnemyBrain.State.TELEGRAPH
 		if _burst_on.ends_with("-run"):
@@ -806,8 +806,9 @@ func _tick_packs() -> void:
 			want = EnemyBrain.State.STAGGERED
 		for e: Node in get_tree().get_nodes_in_group("enemies"):
 			var en: EnemyActor = e as EnemyActor
-			var hit: bool = _burst_on.ends_with("-hit") and en.health.hp < en.health.max_hp
-			if str(e.name).contains("_" + kind) and (hit or (not _burst_on.ends_with("-hit") and en.brain.state == want)):
+			var by_hp: bool = _burst_on.ends_with("-hit") or _burst_on.ends_with("-down")
+			var hit: bool = (_burst_on.ends_with("-hit") and en.health.hp < en.health.max_hp) or (_burst_on.ends_with("-down") and en.health.is_dead())
+			if str(e.name).contains("_" + kind) and (hit or (not by_hp and en.brain.state == want)):
 				_burst_on = ""
 				App.burst_start_in(1)
 				break
