@@ -568,6 +568,44 @@ func test_cellar_valve_first_turn_is_wrong_then_they_roll_into_the_barrel() -> v
 	_finish_dialogue(0)
 
 
+func test_after_the_cellar_sera_bottles_the_mold_and_the_cork_hits_norn() -> void:
+	_new_game_at_town()
+	var level: TownStreet = _load_level()
+	await _frames(1)
+	await _go_down(level)
+	level.turn_valve()
+	await _frames(int(TownStreet.VALVE_WRONG_SEC * 60.0) + 5)
+	level.turn_valve()
+	await _frames(int(TownStreet.ROLL_SEC * 60.0) + 5)
+	assert_true(bool(_session().state.get_flag(TownStreet.FLAG_CELLAR_DONE, false)))
+	# 暗一下：席菈蹲在酒桶邊、諾恩站在她面前
+	await _until_dialogue(int((TownStreet.BOTTLING_AFTER + 1.2) * 60.0))
+	var runner: DialogueRunner = _game().get("dialogue") as DialogueRunner
+	assert_eq(runner.dialogue_id, TownStreet.CELLAR_SERA_DIALOGUE)
+	assert_eq(runner.current_text(), "DLG_CH1_CELLAR_SERA_BARREL", "趕進酒桶的那一條：分幾小團裝起來")
+	assert_true(TownScenery.is_in_cellar(level.sera.global_position), "席菈下來了")
+	assert_eq(level.sera.puppet().pose, Sera.BREW_POSE, "蹲著")
+	assert_eq(level.mold_vials.size(), 3, "地上兩瓶＋手上一瓶")
+	assert_true(_player().is_seated(), "諾恩站著聽")
+	runner.advance()
+	assert_eq(runner.current_text(), TownStreet.CORK_WARM_LINE)
+	assert_false(level.cork_popped, "還沒暖")
+	runner.advance()
+	assert_eq(runner.current_text(), TownStreet.CORK_OW_LINE)
+	assert_true(level.cork_popped, "瓶塞彈出去")
+	await _frames(int(TownStreet.CORK_FLY_SEC * 60.0) + 4)
+	assert_true(level.cork_hit, "打中諾恩的額頭")
+	runner.advance()
+	assert_eq(runner.current_text(), "DLG_CH1_CELLAR_SERA_IDEA", "投籃子的辦法")
+	_finish_dialogue(0)
+	await _frames(60)
+	assert_false(level.bottling)
+	assert_true(level.sera.global_position.distance_to(TownStreet.SERA_SPOT) < 0.2, "回到藥房前的凳子上")
+	assert_true(level.sera.is_seated() or level.sera.puppet().pose == "sit_hunch", "坐回去")
+	assert_eq(level.mold_vials.size(), 0)
+	assert_false(_player().is_seated(), "講完可以走")
+
+
 func test_return_to_the_guild_remembers_whose_name_the_money_is_under() -> void:
 	var db: DialogueDB = DialogueDB.load_default()
 	var led: Dictionary = db.node("ch1_guild_return", "led")

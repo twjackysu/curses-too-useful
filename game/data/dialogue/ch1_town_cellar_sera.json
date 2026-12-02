@@ -1,0 +1,41 @@
+{
+  "id": "ch1_town_cellar_sera",
+  "start": "c00",
+  "nodes": {
+    "c00": {
+      "speaker": "SPK_SHEILA",
+      "text": "DLG_CH1_CELLAR_SERA_BARREL",
+      "text_if": [
+        {
+          "if": {
+            "flag": "ch1.cellar_way",
+            "eq": "lamp"
+          },
+          "text": "DLG_CH1_CELLAR_SERA_LAMP"
+        }
+      ],
+      "emote": "sparkle",
+      "shot": "two",
+      "next": "c01"
+    },
+    "c01": {
+      "speaker": "SPK_SHEILA",
+      "text": "DLG_CH1_CELLAR_SERA_WARM",
+      "next": "c02"
+    },
+    "c02": {
+      "speaker": "SPK_NOEN",
+      "text": "DLG_CH1_CELLAR_SERA_OW",
+      "emote": "shock",
+      "next": "c03",
+      "shot": "two"
+    },
+    "c03": {
+      "speaker": "SPK_SHEILA",
+      "text": "DLG_CH1_CELLAR_SERA_IDEA",
+      "emote": "sparkle",
+      "act": "fist",
+      "shot": "two"
+    }
+  }
+}

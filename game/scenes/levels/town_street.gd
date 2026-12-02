@@ -146,6 +146,17 @@ const STAIRS_DIM: Vector3 = Vector3(0.3, 0.15, 0.35)
 const VALVE_WRONG_SEC: float = 1.2
 ## 黴泥滾進酒桶要多久
 const ROLL_SEC: float = 1.4
+## 地下室解決了之後：席菈蹲在酒桶邊分裝黴泥（劇本：瓶塞啪地打中諾恩的額頭）。解決之後多久暗下來換到她在桶邊
+const CELLAR_SERA_DIALOGUE: String = "ch1_town_cellar_sera"
+const BOTTLING_AFTER: float = 1.8
+const SERA_BOTTLING: Vector3 = TownScenery.CELLAR_BARREL + Vector3(-0.8, 0, -0.15)
+const NOEN_BOTTLING: Vector3 = TownScenery.CELLAR_BARREL + Vector3(-2.3, 0, -0.25)
+const CORK_WARM_LINE: String = "DLG_CH1_CELLAR_SERA_WARM"
+const CORK_OW_LINE: String = "DLG_CH1_CELLAR_SERA_OW"
+## 瓶塞飛多久；額頭離腳下多高
+const CORK_FLY_SEC: float = 0.22
+const CORK_FLY_SCALE: float = 2.6
+const FOREHEAD_HEIGHT: float = 1.66
 const MERCHANT_KEY: String = "SPK_MERCHANT"
 const MERCHANT_POS: Vector3 = TownScenery.MERCHANT_STALL + Vector3(0.2, 0, 1.15)
 ## 攤子上那只戒指（模型 0.07 m 高：放大一點才看得到）
@@ -256,6 +267,13 @@ var mask_small: Node3D
 var _held: Dictionary[Node3D, Node3D] = {}
 var cup_turned: Node3D
 var _cup_tweens: Dictionary[Node3D, Tween] = {}
+## 地下室：席菈分裝黴泥的那一段（瓶子、瓶塞彈出去了沒、打中額頭了沒）
+var bottling: bool = false
+var mold_vials: Array[Node3D] = []
+var cork_vial: Node3D
+var flying_cork: Node3D
+var cork_popped: bool = false
+var cork_hit: bool = false
 var cups_focus: Node3D
 var cup_light: OmniLight3D
 var basket: Node3D
@@ -327,6 +345,8 @@ func _ready() -> void:
 	Game.dialogue_started.connect(func(r: DialogueRunner) -> void:
 		if r.dialogue_id == SERA_LIST_DIALOGUE:
 			r.line_shown.connect(_on_list_line)
+		elif r.dialogue_id == CELLAR_SERA_DIALOGUE:
+			r.line_shown.connect(_on_cellar_sera_line)
 		elif r.dialogue_id == PHARMACY_DIALOGUE:
 			r.line_shown.connect(_on_pharmacy_line)
 			_on_pharmacy_line("", r.current_text())
@@ -367,6 +387,15 @@ func _ready() -> void:
 		_refresh_interactables()
 		if str(args.get("demo", "")) == "lure":
 			get_tree().create_timer(0.3).timeout.connect(lure_one)
+		elif str(args.get("demo", "")) == "bottle" and s.in_story():
+			# 截圖用：`--cellar --demo=bottle` 黴泥已經趕進酒桶、席菈下來分裝（配 `--talk-skip=1` 直接到瓶塞彈出去那一句）
+			for blob: Node3D in hiding:
+				blob.queue_free()
+			hiding.clear()
+			barrel_lid.visible = true
+			s.set_flag(FLAG_CELLAR_WAY, "barrel")
+			s.set_flag(FLAG_CELLAR_DONE, true)
+			get_tree().create_timer(0.3).timeout.connect(_sera_bottles_mold)
 	elif stage() == STAGE_BASKET:
 		_hud.show_center_lines("CH1_TOWN_LINE1", "CH1_TOWN_LINE2", 5.5, Hud.CENTER_LINE2_COLOR)
 	elif is_return():
@@ -740,6 +769,10 @@ func _process(_delta: float) -> void:
 		var look: Vector3 = _player.global_position - at
 		look.y = 0.0
 		var yaw: float = atan2(look.x, look.z) if look.length() > 0.05 else 0.0
+		if prop == cork_vial:
+			# 拿在手心上、直立
+			prop.global_transform = Transform3D(Basis.IDENTITY, at + Vector3(0, 0.02, 0))
+			continue
 		if prop == ruler:
 			# 從手上伸到諾恩的鼻尖（尺的長邊沿著 Y：轉成指向鼻子）
 			var nose: Vector3 = _player.global_position + Vector3(0, NOSE_HEIGHT, 0)
@@ -1331,6 +1364,8 @@ func _on_dialogue_ended(dialogue_id: String) -> void:
 	match dialogue_id:
 		PHARMACY_DIALOGUE:
 			_end_pharmacy()
+		CELLAR_SERA_DIALOGUE:
+			_end_bottling()
 		RETURN_DIALOGUE:
 			# 紙還在畫面上（整段跳過）就收起來
 			_close_note(slip_note, 0.4)
@@ -1454,6 +1489,141 @@ func _build_cellar_cast() -> void:
 		blob.scale = Vector3.ONE * 0.6
 		add_child(blob)
 		hiding.append(blob)
+
+
+## 地下室解決了：（席菈還在街上的話）暗一下，她已經蹲在酒桶邊把黴泥分裝進小瓶——用手心暖一瓶、瓶塞彈出來打中諾恩的額頭，
+## 她說想到一個投籃子的辦法（劇本：佈告一）。講完暗一下，她回到藥房前的凳子上
+func _sera_bottles_mold() -> void:
+	if not in_cellar or Game.is_in_dialogue() or is_return() or sera == null or not is_instance_valid(sera) or bottling:
+		return
+	bottling = true
+	_hud.dim_blink(STAIRS_DIM.x, STAIRS_DIM.y, STAIRS_DIM.z, func() -> void:
+		_seat_sera(false)
+		sera.global_position = TownScenery.in_cellar(SERA_BOTTLING)
+		sera.rotation.y = atan2(-(NOEN_BOTTLING.x - SERA_BOTTLING.x), -(NOEN_BOTTLING.z - SERA_BOTTLING.z))
+		sera.puppet().pose = Sera.BREW_POSE
+		# 地下室清完了：收劍（不然他拿著劍對著蹲在桶邊的她）
+		_player.peaceful = true
+		var noen_at: Vector3 = TownScenery.in_cellar(NOEN_BOTTLING) + Vector3(0, 0.05, 0)
+		_player.stand_at(noen_at, atan2(-(SERA_BOTTLING.x - NOEN_BOTTLING.x), -(SERA_BOTTLING.z - NOEN_BOTTLING.z)))
+		_player.yaw = PI
+		_player.snap_camera()
+		_build_mold_vials()
+		_talk(CELLAR_SERA_DIALOGUE, ["SPK_NOEN", Sera.NAME_KEY]))
+
+
+## 地上兩瓶裝好的、她手上一瓶（cork_vial：瓶塞會彈出去的那一瓶）
+func _build_mold_vials() -> void:
+	for i: int in 2:
+		var v: Node3D = _mold_vial()
+		v.name = "MoldVial%d" % i
+		var face: Vector3 = (NOEN_BOTTLING - SERA_BOTTLING).normalized()
+		var side: Vector3 = Vector3(-face.z, 0, face.x)
+		v.position = TownScenery.in_cellar(SERA_BOTTLING + face * 0.35 + side * (0.25 + 0.12 * float(i)))
+		add_child(v)
+		mold_vials.append(v)
+	cork_vial = _mold_vial()
+	cork_vial.name = "CorkVial"
+	cork_vial.top_level = true
+	add_child(cork_vial)
+	mold_vials.append(cork_vial)
+	_held[cork_vial] = sera.puppet().hand("R")
+	cork_popped = false
+
+
+## 一小瓶黴泥：透明的瓶身、裡面一團青綠的黴（微微發光）、褐色的軟木塞（Cork）。原點＝瓶底
+static func _mold_vial() -> Node3D:
+	var root := Node3D.new()
+	var glass := MeshInstance3D.new()
+	var gm := CylinderMesh.new()
+	gm.top_radius = 0.026
+	gm.bottom_radius = 0.034
+	gm.height = 0.11
+	var gmat := StandardMaterial3D.new()
+	gmat.albedo_color = Color(0.75, 0.95, 0.9, 0.4)
+	gmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gmat.roughness = 0.1
+	gm.material = gmat
+	glass.mesh = gm
+	glass.position = Vector3(0, 0.055, 0)
+	root.add_child(glass)
+	var mold := MeshInstance3D.new()
+	var mm := SphereMesh.new()
+	mm.radius = 0.024
+	mm.height = 0.04
+	var mmat := StandardMaterial3D.new()
+	mmat.albedo_color = Color(0.45, 0.62, 0.32)
+	mmat.emission_enabled = true
+	mmat.emission = Color(0.4, 0.8, 0.35)
+	mmat.emission_energy_multiplier = 0.6
+	mm.material = mmat
+	mold.mesh = mm
+	mold.position = Vector3(0, 0.03, 0)
+	root.add_child(mold)
+	var cork := MeshInstance3D.new()
+	cork.name = "Cork"
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.022
+	cm.bottom_radius = 0.018
+	cm.height = 0.03
+	var cmat := StandardMaterial3D.new()
+	cmat.albedo_color = Color(0.6, 0.42, 0.26)
+	cm.material = cmat
+	cork.mesh = cm
+	cork.position = Vector3(0, 0.122, 0)
+	root.add_child(cork)
+	return root
+
+
+## 她說「應該會——」的下一句（諾恩那一句，鏡頭從她背後看他的臉）一開始，瓶塞就彈出去打中他的額頭
+func _on_cellar_sera_line(_speaker: String, text_key: String) -> void:
+	if text_key == CORK_OW_LINE:
+		_pop_cork()
+
+
+## 瓶塞啪地彈出去：一道弧飛到諾恩的額頭、彈開掉到地上（他頭上冒一個驚嚇的漫符）
+func _pop_cork() -> void:
+	if cork_popped or cork_vial == null or not is_instance_valid(cork_vial):
+		return
+	cork_popped = true
+	var cork: Node3D = cork_vial.get_node("Cork") as Node3D
+	var from: Vector3 = cork.global_position
+	cork.reparent(self, true)
+	cork.top_level = true
+	# 飛出去的那一下誇張一點（漫畫的效果：原本只有指尖大，在畫面上看不到）
+	cork.scale = Vector3.ONE * CORK_FLY_SCALE
+	flying_cork = cork
+	Sfx.play_at(self, "cork_pop", from, -4.0)
+	var forehead: Vector3 = _player.global_position + Vector3(0, FOREHEAD_HEIGHT, 0)
+	var back: Vector3 = forehead + (from - forehead).normalized() * 0.5
+	back.y = _player.global_position.y + 0.02
+	var t: Tween = cork.create_tween()
+	t.tween_method(func(k: float) -> void:
+		cork.global_position = from.lerp(forehead, k) + Vector3.UP * sin(k * PI) * 0.25
+		cork.rotation.x = k * TAU * 2.0, 0.0, 1.0, CORK_FLY_SEC)
+	t.tween_callback(func() -> void:
+		cork_hit = true
+		_player.shake(0.15))
+	t.tween_method(func(k: float) -> void:
+		cork.global_position = forehead.lerp(back, k) + Vector3.UP * sin(k * PI) * 0.15, 0.0, 1.0, 0.35)
+
+
+## 講完：暗一下，席菈帶著瓶子回到藥房前的凳子上；瓶塞留在地上
+func _end_bottling() -> void:
+	_hud.dim_blink(STAIRS_DIM.x, STAIRS_DIM.y, STAIRS_DIM.z, func() -> void:
+		for v: Node3D in mold_vials:
+			_held.erase(v)
+			if is_instance_valid(v):
+				v.queue_free()
+		mold_vials.clear()
+		cork_vial = null
+		if sera != null and is_instance_valid(sera):
+			sera.puppet().pose = ""
+			sera.global_position = SERA_SPOT
+			sera.rotation.y = deg_to_rad(SERA_FACING_DEG)
+			_seat_sera(true)
+		_player.stand_up()
+		bottling = false)
 
 
 ## 黴泥的模型不在時的替身：一團灰綠的扁球
@@ -1604,3 +1774,4 @@ func _finish_cellar(way: String) -> void:
 	Game.session.set_flag(FLAG_CELLAR_DONE, true)
 	Game.session.autosave()
 	_hud.show_bark(_player, "BARK_NOEN_CELLAR_DONE", 2.8, "SPK_NOEN")
+	get_tree().create_timer(BOTTLING_AFTER).timeout.connect(_sera_bottles_mold)
